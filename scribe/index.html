@@ -91,6 +91,28 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .md th{background:var(--panel);color:var(--ac)}
 .dice{font:inherit;font-weight:600;color:#1f1a14;background:var(--ac);border:0;border-radius:5px;padding:0 6px;cursor:pointer}
 .dice:hover{filter:brightness(1.1)}
+
+/* Blocos da ficha (estilo Quest Portal) */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:2px 0 10px}
+.qc{position:relative;min-height:96px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;padding:7px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.qc.rollable{cursor:pointer}.qc.rollable:hover{border-color:var(--ac)}
+.qc .qn{font-size:12px;font-weight:700;color:var(--mute);padding-right:20px;word-break:break-word}
+.qc .qe{position:absolute;top:2px;right:2px;background:none;border:0;color:var(--mute);padding:2px 6px;font-size:14px}
+.qc .qv{font:700 26px Georgia,serif;text-align:center;color:var(--ink)}
+.qc .qv.err{font-size:15px;color:var(--bad)}
+.qc .qr{font-size:11px;color:var(--ac);text-align:center;word-break:break-all}
+.qadd{min-height:96px;border:1px dashed var(--line);background:transparent;border-radius:10px;color:var(--mute);font-size:13px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:10px;z-index:20}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;max-width:360px;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:5px}
+.dlg h3{margin:0 0 2px;font:700 16px Georgia,serif;color:var(--ac)}
+.dlg label{font-size:12px;color:var(--mute);margin-top:4px}
+.dlg .hint{color:var(--mute);font-size:11px;font-weight:400;margin:2px 0}
+.dlg input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.chips{display:flex;gap:5px;overflow-x:auto;padding:2px 0}
+.chips button{white-space:nowrap;font-size:12px;padding:3px 8px;border-style:dashed;color:var(--mute);background:transparent}
+.pv{font-size:12px;color:var(--ok);min-height:14px}.pv.bad{color:var(--bad)}
+.dlg .err{color:var(--bad);font-size:12px;min-height:14px}
+.dlg .btns{display:flex;gap:6px;margin-top:4px}.dlg .btns .bad{margin-left:auto}
 </style></head><body>
 <header>
   <h1>Scribe!</h1>
@@ -196,6 +218,22 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
     <div id="tout"></div>
   </section>
 </main>
+<div class="ov" id="cmod" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cm-title">
+    <h3 id="cm-title">Novo bloco</h3>
+    <label for="cm-name">Nome</label>
+    <input id="cm-name" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: Ataque com espada">
+    <label for="cm-val">Valor <span class="hint">(número ou conta com outros blocos)</span></label>
+    <input id="cm-val" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ex.: 10 + Força">
+    <div class="chips" id="ch-val"></div><div class="pv" id="pv-val"></div>
+    <label for="cm-roll">Fórmula de rolagem <span class="hint">(opcional)</span></label>
+    <input id="cm-roll" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ex.: 1d20+Força">
+    <div class="chips" id="ch-roll"></div><div class="pv" id="pv-roll"></div>
+    <div class="hint">Chame outro bloco digitando o nome e tocando na sugestão. Nome com espaço vai entre [colchetes]. O valor é sempre arredondado pra baixo. Dados vão só na fórmula de rolagem.</div>
+    <div class="err" id="cm-err" role="alert"></div>
+    <div class="btns"><button id="cm-save" class="pri">Salvar</button><button id="cm-cancel">Cancelar</button><button id="cm-del" class="bad">Apagar</button></div>
+  </div>
+</div>
 <script type="module">
 const ENG = "https://gaduarte14.github.io/dados/engine.js";
 const P = "com.gaduart.scribe/", LS = "scribe-v1";
@@ -363,7 +401,7 @@ async function pushObr() {
   const upd = {};
   for (const id of dirty) {
     const n = state.notes.find(x => x.id === id);
-    upd[P + "n-" + id] = n ? { b: n.b, ts: n.ts, tp: n.tp || "ficha", ini: Number(n.ini) || 0, pv: Number(n.pv ?? 10), pvt: Number(n.pvt || 0) } : null;
+    upd[P + "n-" + id] = n ? { b: n.b, ts: n.ts, tp: n.tp || "ficha", ini: Number(n.ini) || 0, pv: Number(n.pv ?? 10), pvt: Number(n.pvt || 0), cards: Array.isArray(n.cards) ? n.cards : [] } : null;
   }
   upd[P + "idx"] = {
     ts: state.ts,
@@ -391,6 +429,7 @@ async function loadFromObr() {
           ini: Number(it.ini ?? n.ini) || 0,
           pv: Number(it.pv ?? n.pv ?? 10),
           pvt: Number(it.pvt ?? n.pvt ?? 0),
+          cards: Array.isArray(n.cards) ? n.cards : [],
           b: n.b || "",
           ts: n.ts || 0
         };
@@ -501,7 +540,10 @@ function setMode(m) {
   $("ficha-panel").hidden = !(isFicha && m === "read");
   $("bhist").hidden = !isFicha || hist.length === 0;
   if (!isFicha) { $("roll-toast").classList.remove("on"); $("rolls-pop").classList.remove("on"); }
-  if (m === "read" && n) $("rd").innerHTML = md(n.b, isFicha) || '<p class="sub">(vazio)</p>';
+  if (m === "read" && n) {
+    $("rd").innerHTML = (isFicha ? '<div id="cards" class="cards"></div>' : "") + "<div id=\"mdbody\">" + (md(n.b, isFicha) || (isFicha && (n.cards || []).length ? "" : '<p class="sub">(vazio)</p>')) + "</div>";
+    if (isFicha) renderCards();
+  }
 }
 function sz() { $("sz").textContent = kb(totalBytes()) + " de 1 MB"; }
 
@@ -767,18 +809,13 @@ $("btn-ini").onclick = async () => {
   showRollToast(entry);
 };
 
-// Clique em qualquer dado no texto da Ficha
-$("rd").addEventListener("click", async e => {
-  const b = e.target.closest(".dice"); if (!b) return;
-  const curNote = state.notes.find(x => x.id === cur);
-  if (curNote && curNote.tp === "nota") return;
-  const label = curNote ? curNote.t : "";
-
+// Rola uma fórmula (do texto da ficha ou de um bloco) e manda pro destino escolhido
+async function doRoll(formula, label) {
   if (rollTarget === "ms") {
-    const ok = await sendToMasterShield(b.dataset.f, label);
+    const ok = await sendToMasterShield(formula, label);
     if (ok) {
       const mTxt = rollMode === "adv" ? " (Vantagem)" : rollMode === "dis" ? " (Desv.)" : "";
-      const entry = { f: b.dataset.f + mTxt, t: "🎲", d: "Enviada ao Mestre", tag: "Master Shield (GM)" };
+      const entry = { f: formula + mTxt, t: "🎲", d: "Enviada ao Mestre", tag: "Master Shield (GM)" };
       hist.unshift(entry);
       hist.length = Math.min(hist.length, 8);
       showRollToast(entry);
@@ -787,7 +824,7 @@ $("rd").addEventListener("click", async e => {
   }
 
   if (!eng) { try { eng = await import(ENG); } catch { status("Não consegui carregar o motor de dados.", "warn"); return; } }
-  const rollText = b.dataset.f + (label ? " " + label : "");
+  const rollText = formula + (label ? " " + label : "");
   let rolls;
   try { rolls = eng.rollInput(rollText, rollMode); }
   catch (er) { status("Não entendi a rolagem: " + er.message, "warn"); return; }
@@ -807,6 +844,287 @@ $("rd").addEventListener("click", async e => {
   }
   hist.length = Math.min(hist.length, 8);
   if (latest) showRollToast(latest);
+}
+
+// Clique em qualquer dado no texto da Ficha
+$("rd").addEventListener("click", async e => {
+  const b = e.target.closest(".dice"); if (!b) return;
+  const curNote = state.notes.find(x => x.id === cur);
+  if (curNote && curNote.tp === "nota") return;
+  await doRoll(b.dataset.f, curNote ? curNote.t : "");
+});
+
+//CARDS-START
+// ---------- Blocos da ficha: nome + valor (conta com outros blocos) + fórmula de rolagem ----------
+const plainN = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/\s+/g, " ");
+const REF_RE = /\[([^\]]+)\]|([A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*)/g;
+const IDENT = /^[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*$/;
+const refForm = name => IDENT.test(name) ? name : "[" + name + "]";
+const FUNCS = { floor: Math.floor, ceil: Math.ceil, round: Math.round, abs: Math.abs, min: Math.min, max: Math.max };
+function cardIndex(cards) { const m = new Map(); for (const c of cards) { const k = plainN(c.name || ""); if (k && !m.has(k)) m.set(k, c); } return m; }
+// Conta com + - * / ( ), funções (floor, ceil, round, abs, min, max) e referências a outros blocos.
+function calcValue(src, getRef) {
+  const toks = []; let i = 0;
+  while (i < src.length) {
+    const ch = src[i]; let m;
+    if (/\s/.test(ch)) { i++; continue; }
+    if ((m = /^\d+(?:[.,]\d+)?/.exec(src.slice(i)))) { toks.push({ t: "n", v: parseFloat(m[0].replace(",", ".")) }); i += m[0].length; continue; }
+    if (ch === "[") { const j = src.indexOf("]", i); if (j < 0) throw new Error("falta fechar ]"); toks.push({ t: "r", v: src.slice(i + 1, j) }); i = j + 1; continue; }
+    if ((m = /^[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*/.exec(src.slice(i)))) { toks.push({ t: "r", v: m[0], bare: true }); i += m[0].length; continue; }
+    if ("+-*/(),".includes(ch)) { toks.push({ t: ch }); i++; continue; }
+    throw new Error("caractere inválido: " + ch);
+  }
+  let p = 0; const peek = () => toks[p], next = () => toks[p++];
+  const expr = () => { let v = term(); while (peek() && (peek().t === "+" || peek().t === "-")) { const o = next().t, r = term(); v = o === "+" ? v + r : v - r; } return v; };
+  const term = () => { let v = fac(); while (peek() && (peek().t === "*" || peek().t === "/")) { const o = next().t, r = fac(); if (o === "/") { if (r === 0) throw new Error("divisão por zero"); v = v / r; } else v = v * r; } return v; };
+  function fac() {
+    const t = next(); if (!t) throw new Error("fórmula incompleta");
+    if (t.t === "-") return -fac();
+    if (t.t === "+") return fac();
+    if (t.t === "n") return t.v;
+    if (t.t === "(") { const v = expr(); if (!peek() || peek().t !== ")") throw new Error("falta fechar )"); next(); return v; }
+    if (t.t === "r") {
+      const f = t.bare && FUNCS[t.v.toLowerCase()];
+      if (f && peek() && peek().t === "(") {
+        next(); const a = [];
+        if (peek() && peek().t !== ")") { a.push(expr()); while (peek() && peek().t === ",") { next(); a.push(expr()); } }
+        if (!peek() || peek().t !== ")") throw new Error("falta fechar )"); next(); return f(...a);
+      }
+      return getRef(t.v);
+    }
+    throw new Error("símbolo inesperado");
+  }
+  const v = expr(); if (p < toks.length) throw new Error("sobrou texto na fórmula"); return v;
+}
+// Avalia todos os blocos (com detecção de referência circular). O resultado é sempre arredondado pra baixo.
+function evalCards(cards) {
+  const idx = cardIndex(cards), memo = new Map(), stack = [];
+  function val(c) {
+    if (memo.has(c)) { const r = memo.get(c); if (r.err) throw new Error(r.err); return r.v; }
+    if (stack.includes(c)) throw new Error("referência circular: " + stack.concat(c).map(x => x.name).join(" → "));
+    stack.push(c);
+    try {
+      const src = String(c.value ?? "").trim(); let v;
+      if (!src) v = null;
+      else {
+        v = calcValue(src, nm => {
+          const k = idx.get(plainN(nm)); if (!k) throw new Error('bloco "' + nm + '" não existe');
+          const r = val(k); if (r === null) throw new Error('"' + k.name + '" está sem valor'); return r;
+        });
+        if (!Number.isFinite(v)) throw new Error("resultado inválido");
+        v = Math.floor(v);
+      }
+      memo.set(c, { v }); return v;
+    } catch (e) { memo.set(c, { err: e.message }); throw e; } finally { stack.pop(); }
+  }
+  const out = new Map();
+  for (const c of cards) { try { out.set(c.id, { v: val(c) }); } catch (e) { out.set(c.id, { err: e.message }); } }
+  return out;
+}
+// Troca os nomes de blocos na fórmula de rolagem pelos valores: "1d20+Força" -> "1d20+3"
+function resolveRoll(c, cards, vals) {
+  const src = String(c.roll || "").trim(); if (!src) return null;
+  const idx = cardIndex(cards); let bad = null;
+  const out = src.replace(REF_RE, (m, br, id) => {
+    const name = br !== undefined ? br : id, k = idx.get(plainN(name));
+    if (!k) { if (br !== undefined) bad = 'bloco "' + name + '" não existe'; return m; }
+    const r = vals.get(k.id); if (!r || r.err || r.v === null) { bad = '"' + k.name + '" sem valor válido'; return m; }
+    return r.v < 0 ? "(" + r.v + ")" : String(r.v);
+  });
+  if (bad) throw new Error(bad);
+  return out;
+}
+const renameRefs = (src, oldN, newN) => String(src || "").replace(REF_RE, (m, br, id) => plainN(br !== undefined ? br : id) === plainN(oldN) ? refForm(newN) : m);
+//CARDS-END
+
+const curNote = () => state.notes.find(x => x.id === cur);
+function renderCards() {
+  const box = $("cards"); if (!box) return;
+  const n = curNote(); if (!n || (n.tp || "ficha") !== "ficha") { box.remove(); return; }
+  box.textContent = "";
+  const cards = n.cards || [], vals = evalCards(cards);
+  for (const c of cards) {
+    const el = document.createElement("div"); el.dataset.id = c.id;
+    const r = vals.get(c.id) || {};
+    let rollTxt = "", rollErr = "";
+    if (c.roll) { try { rollTxt = resolveRoll(c, cards, vals); } catch (e) { rollErr = e.message; } }
+    el.className = "qc" + (c.roll && !rollErr ? " rollable" : "");
+    const nm = document.createElement("div"); nm.className = "qn"; nm.textContent = c.name;
+    const ed = document.createElement("button"); ed.className = "qe"; ed.textContent = "✎"; ed.title = "Editar bloco"; ed.setAttribute("aria-label", "Editar " + c.name);
+    const v = document.createElement("div"); v.className = "qv" + (r.err ? " err" : "");
+    if (r.err) { v.textContent = "⚠"; v.title = r.err; } else v.textContent = r.v === null || r.v === undefined ? (c.roll ? "🎲" : "—") : r.v;
+    el.append(nm, ed, v);
+    if (c.roll) { const q = document.createElement("div"); q.className = "qr"; q.textContent = rollErr ? "⚠ " + rollErr : "🎲 " + rollTxt; el.append(q); }
+    box.append(el);
+  }
+  const add = document.createElement("button"); add.className = "qadd"; add.textContent = "+ Bloco"; box.append(add);
+}
+let cmId = null;
+const cmErr = t => { $("cm-err").textContent = t || ""; };
+function draftCards() {
+  const n = curNote(); const others = (n.cards || []).filter(c => c.id !== cmId);
+  return others.concat({ id: cmId || "__novo", name: $("cm-name").value.trim().replace(/[\[\]]/g, ""), value: $("cm-val").value, roll: $("cm-roll").value });
+}
+function updatePreview() {
+  const cards = draftCards(), me = cards[cards.length - 1], vals = evalCards(cards);
+  const pv = $("pv-val"), pr = $("pv-roll"); pv.className = "pv"; pr.className = "pv";
+  const r = vals.get(me.id);
+  if (!String(me.value).trim()) pv.textContent = "";
+  else if (r.err) { pv.className = "pv bad"; pv.textContent = "⚠ " + r.err; } else pv.textContent = "= " + r.v;
+  if (!String(me.roll).trim()) pr.textContent = "";
+  else { try { pr.textContent = "🎲 " + resolveRoll(me, cards, vals); } catch (e) { pr.className = "pv bad"; pr.textContent = "⚠ " + e.message; } }
+}
+// Sugestões de nomes de blocos perto do cursor (o nome com espaço entra entre colchetes)
+function tokenAt(inp) {
+  const pos = inp.selectionStart ?? inp.value.length, before = inp.value.slice(0, pos);
+  const m = /(\[[^\]]*|[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*)$/.exec(before);
+  return { pos, start: m ? pos - m[0].length : pos, text: m ? m[0].replace(/^\[/, "") : "" };
+}
+function showChips(inp, box) {
+  for (const b of [$("ch-val"), $("ch-roll")]) if (b !== box) b.textContent = "";
+  box.textContent = "";
+  const n = curNote(), { pos, start, text } = tokenAt(inp), q = plainN(text);
+  const names = (n.cards || []).filter(c => c.id !== cmId && c.name).map(c => c.name).filter(nm => !q || plainN(nm).startsWith(q)).slice(0, 14);
+  for (const nm of names) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = nm;
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => {
+      const ref = refForm(nm);
+      inp.value = inp.value.slice(0, start) + ref + inp.value.slice(pos);
+      const np = start + ref.length; inp.focus(); inp.setSelectionRange(np, np);
+      updatePreview(); showChips(inp, box);
+    };
+    box.append(b);
+  }
+}
+function openCardModal(id) {
+  const n = curNote(); if (!n) return;
+  const c = id ? (n.cards || []).find(x => x.id === id) : null;
+  cmId = c ? c.id : null;
+  $("cm-title").textContent = c ? "Editar bloco" : "Novo bloco";
+  $("cm-name").value = c ? c.name : ""; $("cm-val").value = c ? c.value : ""; $("cm-roll").value = c ? c.roll : "";
+  $("cm-del").hidden = !c; $("cm-del").textContent = "Apagar"; cmDel = false;
+  cmErr(""); $("ch-val").textContent = ""; $("ch-roll").textContent = "";
+  $("cmod").hidden = false; updatePreview(); $("cm-name").focus();
+}
+let cmDel = false;
+const closeCardModal = () => { $("cmod").hidden = true; cmId = null; };
+for (const [inp, box] of [[$("cm-val"), $("ch-val")], [$("cm-roll"), $("ch-roll")]]) {
+  for (const ev of ["input", "keyup", "click", "focus"]) inp.addEventListener(ev, () => { showChips(inp, box); updatePreview(); });
+}
+$("cm-name").addEventListener("input", () => { updatePreview(); });
+$("cm-name").addEventListener("focus", () => { $("ch-val").textContent = ""; $("ch-roll").textContent = ""; });
+$("cm-cancel").onclick = closeCardModal;
+$("cmod").addEventListener("click", e => { if (e.target.id === "cmod") closeCardModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("cmod").hidden) closeCardModal(); });
+$("cm-save").onclick = () => {
+  const n = curNote(); if (!n) return;
+  n.cards = n.cards || [];
+  const name = $("cm-name").value.trim().replace(/[\[\]]/g, "");
+  if (!name) { cmErr("Dê um nome ao bloco."); return; }
+  if (n.cards.some(x => x.id !== cmId && plainN(x.name) === plainN(name))) { cmErr("Já existe um bloco com esse nome."); return; }
+  const cards = draftCards(), me = cards[cards.length - 1], vals = evalCards(cards), r = vals.get(me.id);
+  if (String(me.value).trim() && r.err) { cmErr(r.err); return; }
+  if (String(me.roll).trim()) { try { resolveRoll(me, cards, vals); } catch (e) { cmErr(e.message); return; } }
+  const value = $("cm-val").value.trim(), roll = $("cm-roll").value.trim();
+  if (cmId) {
+    const c = n.cards.find(x => x.id === cmId), old = c.name;
+    if (plainN(old) !== plainN(name)) for (const o of n.cards) if (o.id !== cmId) { o.value = renameRefs(o.value, old, name); o.roll = renameRefs(o.roll, old, name); }
+    c.name = name; c.value = value; c.roll = roll;
+  } else n.cards.push({ id: uid(), name, value, roll });
+  n.ts = Date.now(); changed(n.id); renderCards(); closeCardModal();
+};
+$("cm-del").onclick = () => {
+  const n = curNote(); if (!n || !cmId) return;
+  if (!cmDel) { cmDel = true; $("cm-del").textContent = "Apagar mesmo?"; return; }
+  n.cards = (n.cards || []).filter(x => x.id !== cmId);
+  n.ts = Date.now(); changed(n.id); renderCards(); closeCardModal();
+};
+$("rd").addEventListener("click", e => {
+  if (e.target.closest(".qe")) { openCardModal(e.target.closest(".qc").dataset.id); return; }
+  if (e.target.closest(".qadd")) { openCardModal(null); return; }
+  const qc = e.target.closest(".qc.rollable"); if (!qc) return;
+  const n = curNote(); const c = n && (n.cards || []).find(x => x.id === qc.dataset.id); if (!c) return;
+  let f; try { f = resolveRoll(c, n.cards, evalCards(n.cards)); } catch (er) { status("Bloco com erro: " + er.message, "warn"); return; }
+  doRoll(f, c.name);
+});
+
+//PASTE-START
+// ---------- Colar texto formatado (Gemini, ChatGPT, sites, Docs...): vira markdown com tabelas, listas, negrito, títulos ----------
+function htmlToMd(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script,style,meta,link,title,template,noscript").forEach(e => e.remove());
+  const BLOCK = new Set(["P", "DIV", "SECTION", "ARTICLE", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "LI", "TABLE", "BLOCKQUOTE", "PRE", "HR", "FIGURE", "HEADER", "FOOTER", "MAIN", "ASIDE", "NAV", "DL", "DT", "DD", "DETAILS", "SUMMARY", "THEAD", "TBODY", "TR"]);
+  const ws = s => s.replace(/[\s\u00a0]+/g, " ");
+  function inl(node) {
+    if (node.nodeType === 3) return ws(node.nodeValue);
+    if (node.nodeType !== 1) return "";
+    const tag = node.tagName, kids = () => Array.from(node.childNodes).map(inl).join("");
+    const wrap = m => { const s = kids(), t = s.trim(); if (!t) return s; return s.match(/^\s*/)[0] + m + t + m + s.match(/\s*$/)[0]; };
+    switch (tag) {
+      case "STRONG": case "B": return /normal|^4\d\d$/.test(node.style.fontWeight || "") ? kids() : wrap("**");
+      case "EM": case "I": return wrap("*");
+      case "U": return wrap("__");
+      case "S": case "DEL": case "STRIKE": return wrap("~~");
+      case "CODE": { const t = node.textContent; return t.trim() ? "`" + t.replace(/`/g, "'") + "`" : ""; }
+      case "BR": return "\n";
+      case "IMG": case "SVG": case "BUTTON": case "SCRIPT": case "STYLE": return "";
+      default: return BLOCK.has(tag) ? " " + kids() + " " : kids();
+    }
+  }
+  const inlineText = node => Array.from(node.childNodes).map(inl).join("").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").trim();
+  function list(el, depth) {
+    const ord = el.tagName === "OL"; let i = 1; const lines = [];
+    for (const li of el.children) {
+      if (li.tagName !== "LI") continue;
+      let txt = "", nested = [];
+      for (const c of li.childNodes) { if (c.nodeType === 1 && (c.tagName === "UL" || c.tagName === "OL")) nested.push(list(c, depth + 1)); else txt += inl(c); }
+      txt = txt.replace(/\s+/g, " ").trim();
+      if (txt) lines.push("  ".repeat(depth) + (ord ? (i++) + ". " : "- ") + txt);
+      for (const nl of nested) if (nl) lines.push(nl);
+    }
+    return lines.join("\n");
+  }
+  function table(el) {
+    const rows = Array.from(el.querySelectorAll("tr")).map(tr => Array.from(tr.children).filter(c => /^(TD|TH)$/.test(c.tagName)).map(c => inlineText(c).replace(/\n/g, " ").replace(/\|/g, "/").trim())).filter(r => r.length);
+    if (!rows.length) return "";
+    const cols = Math.max(...rows.map(r => r.length)), pad = r => r.concat(Array(cols - r.length).fill(""));
+    const line = r => "| " + pad(r).join(" | ") + " |";
+    return [line(rows[0]), "|" + Array(cols).fill("---").join("|") + "|", ...rows.slice(1).map(line)].join("\n");
+  }
+  function blocks(parent) {
+    const out = []; let buf = "";
+    const flush = () => { const t = buf.replace(/[ \t]*\n[ \t]*/g, "\n").replace(/[ \t]+/g, " ").trim(); if (t) out.push(t); buf = ""; };
+    for (const node of parent.childNodes) {
+      if (node.nodeType === 1 && BLOCK.has(node.tagName)) {
+        flush(); const tag = node.tagName;
+        if (/^H[1-6]$/.test(tag)) { const t = inlineText(node).replace(/\n/g, " "); if (t) out.push("#".repeat(Math.min(+tag[1], 3)) + " " + t); }
+        else if (tag === "UL" || tag === "OL") { const t = list(node, 0); if (t) out.push(t); }
+        else if (tag === "TABLE") { const t = table(node); if (t) out.push(t); }
+        else if (tag === "BLOCKQUOTE") { const t = blocks(node).join("\n\n"); if (t) out.push(t.split("\n").map(l => "> " + l).join("\n")); }
+        else if (tag === "PRE") out.push("```\n" + node.textContent.replace(/\n$/, "") + "\n```");
+        else if (tag === "HR") out.push("---");
+        else if (tag === "LI") { const t = inlineText(node).replace(/\n/g, " "); if (t) out.push("- " + t); }
+        else if (Array.from(node.childNodes).some(c => c.nodeType === 1 && BLOCK.has(c.tagName))) out.push(...blocks(node));
+        else { const t = inlineText(node); if (t) out.push(t); }
+      } else buf += inl(node);
+    }
+    flush(); return out;
+  }
+  return blocks(doc.body).join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+const RICH_RE = /<(table|h[1-6]|ul|ol|li|strong|b|em|i|u|blockquote|pre)[\s>]/i;
+//PASTE-END
+$("ed").addEventListener("paste", e => {
+  const cd = e.clipboardData; if (!cd) return;
+  const html = cd.getData("text/html");
+  if (!html || !RICH_RE.test(html)) return;            // texto puro (ou sem formatação): cola do jeito normal
+  let mdTxt; try { mdTxt = htmlToMd(html); } catch { return; }
+  if (!mdTxt) return;
+  e.preventDefault();
+  const ta = $("ed");
+  ta.setRangeText(mdTxt, ta.selectionStart, ta.selectionEnd, "end");
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
 });
 
 // ---------- exportar / importar / teste ----------
@@ -818,7 +1136,7 @@ const fname = s => (s || "nota").replace(/[\\/:*?"<>|]+/g, "").trim().slice(0, 6
 $("bexp").onclick = () => { const n = state.notes.find(x => x.id === cur); if (n) download(fname(n.t) + ".md", n.b, "text/markdown"); };
 $("texpall").onclick = () => download("scribe-notas.json", JSON.stringify({
   v: 1,
-  notes: state.notes.map(n => ({ t: n.t, tp: n.tp || "ficha", ini: Number(n.ini) || 0, pv: Number(n.pv ?? 10), pvt: Number(n.pvt || 0), b: n.b }))
+  notes: state.notes.map(n => ({ t: n.t, tp: n.tp || "ficha", ini: Number(n.ini) || 0, pv: Number(n.pv ?? 10), pvt: Number(n.pvt || 0), b: n.b, cards: Array.isArray(n.cards) ? n.cards : [] }))
 }, null, 1), "application/json");
 $("timp").onclick = () => $("file").click();
 $("file").onchange = async e => {
@@ -834,7 +1152,8 @@ $("file").onchange = async e => {
           ini: Number(n.ini) || 0,
           pv: Number(n.pv ?? 12),
           pvt: Number(n.pvt || 0),
-          b: String(n.b || "")
+          b: String(n.b || ""),
+          cards: Array.isArray(n.cards) ? n.cards.slice(0, 80).map(c => ({ id: String(c.id || Math.random().toString(36).slice(2, 10)), name: String(c.name || "").slice(0, 40), value: String(c.value ?? "").slice(0, 200), roll: String(c.roll ?? "").slice(0, 200) })) : []
         });
       }
     } else {
@@ -842,7 +1161,7 @@ $("file").onchange = async e => {
     }
   } catch { $("tout").textContent = "Arquivo inválido."; return; }
   for (const a of add) {
-    const n = { id: uid(), t: a.t, tp: a.tp, ini: a.ini, pv: a.pv, pvt: a.pvt, b: a.b, ts: Date.now() };
+    const n = { id: uid(), t: a.t, tp: a.tp, ini: a.ini, pv: a.pv, pvt: a.pvt, b: a.b, cards: a.cards || [], ts: Date.now() };
     state.notes.unshift(n); dirty.add(n.id);
   }
   changed(); render(); $("tout").textContent = add.length + " item(ns) importado(s).";
