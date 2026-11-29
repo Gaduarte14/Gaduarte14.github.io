@@ -341,6 +341,20 @@ const dog = setTimeout(() => {
   $("status").append(b);
 }, 12000);
 
+// ---------- Warpath: publica o modificador de iniciativa das fichas (o botão "Vazios" do Warpath rola com ele) ----------
+const MKEY = "com.gaduart.warpath/mod-notas";
+let modSig = "", modTm = null;
+function pubInit() {
+  clearTimeout(modTm);
+  modTm = setTimeout(async () => {
+    if (!isReady) return;
+    const items = state.notes.filter(n => (n.tp || "ficha") === "ficha" && (n.t || "").trim()).slice(0, 30)
+      .map(n => { const m = Number(n.ini) || 0; return { name: n.t.trim().slice(0, 60), f: "1d20" + (m ? sg(m) : "") }; });
+    const sig = JSON.stringify(items); if (sig === modSig) return; modSig = sig;
+    try { await OBR.player.setMetadata({ [MKEY]: { ts: Date.now(), items } }); } catch { modSig = ""; }
+  }, 900);
+}
+
 let ot = null;
 function obrSave() { clearTimeout(ot); ot = setTimeout(pushObr, 900); }
 async function pushObr() {
@@ -358,7 +372,7 @@ async function pushObr() {
   try { await OBR.player.setMetadata(upd); dirty.clear(); status("Salvo no Owlbear e neste aparelho", "ok"); }
   catch (e) { status("O Owlbear recusou salvar (" + ((e && e.message) || "erro") + "). Ficou só neste aparelho.", "warn"); }
 }
-function changed(id) { state.ts = Date.now(); if (id) dirty.add(id); localSave(); obrSave(); status(isReady ? "Salvando…" : "Salvo neste aparelho (sem conexão)", isReady ? "" : "warn"); }
+function changed(id) { state.ts = Date.now(); if (id) dirty.add(id); localSave(); obrSave(); pubInit(); status(isReady ? "Salvando…" : "Salvo neste aparelho (sem conexão)", isReady ? "" : "warn"); }
 
 async function loadFromObr() {
   const meta = await OBR.player.getMetadata();
@@ -420,6 +434,7 @@ if (OBR) {
       isReady = true; resolveReady();
       clearTimeout(dog); try { sessionStorage.removeItem("sc-tries"); } catch {}
       status("Salvo no Owlbear e neste aparelho", "ok");
+      pubInit();
       scanMasterShieldDamage(await OBR.room.getMetadata());
       OBR.room.onMetadataChange(scanMasterShieldDamage);
     } catch (e) { showMsg("Erro ao iniciar: " + ((e && e.message) || e)); }
