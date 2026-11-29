@@ -55,6 +55,8 @@ try {
 const SKEY = "com.gaduart.warpath/state";   // estado compartilhado (metadata da sala)
 const IKEY = "com.gaduart.warpath/init";    // iniciativa enviada pela ficha (metadata do jogador)
 const LAMP_KEY = "com.gaduart.warpath/lamp"; // identificador da lâmpada no mapa
+const MKF = "com.gaduart.warpath/mod-ficha";   // modificador de iniciativa publicado pela ficha (metadata do jogador)
+const MKN = "com.gaduart.warpath/mod-notas";   // modificadores publicados pelas notas (Scribe!)
 const ENGINE = "https://gaduarte14.github.io/dados/engine.js"; // mesmo motor de dados do Rollhaven
 const MAX = 120;
 
@@ -341,12 +343,43 @@ async function addSelected() {
   for (const i of items) if (state.entries.length < MAX) state.entries.push({ id: i.id, name: tokenName(i), init: null, rt: 0 });
   applyRolls(); await save(); render();
 }
+//MOD-START
+// Modificadores de iniciativa publicados pela ficha e pelas notas (a ficha tem prioridade).
+function modPool() {
+  const fic = [], nts = [];
+  const add = m => {
+    if (!m) return;
+    const f = m[MKF]; if (f && f.name && f.f) fic.push({ name: String(f.name), f: String(f.f) });
+    const n = m[MKN]; if (n && Array.isArray(n.items)) for (const it of n.items) if (it && it.name && it.f) nts.push({ name: String(it.name), f: String(it.f) });
+  };
+  for (const p of players) add(p.metadata);
+  add(selfMeta);
+  return [...fic, ...nts];
+}
+// Mesmo nome, ou um nome que começa com o outro e continua com espaço/vírgula/hífen ("Josino" e "Josino, o Bobo").
+function sameName(a, b) {
+  a = norm(a); b = norm(b); if (!a || !b) return false;
+  if (a === b) return true;
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  return l.startsWith(s) && !/[a-z0-9]/.test(l[s.length] || "");
+}
+function findMod(name, pool) {
+  const t = norm(name);
+  return pool.find(m => norm(m.name) === t) || pool.find(m => sameName(name, m.name));
+}
+//MOD-END
 async function rollEmpty() {
   if (!eng) { flash("Motor de dados não carregou."); return; }
-  const now = Date.now(); let n = 0;
-  for (const e of state.entries) if (e.init === null && !e.gone) { e.init = eng.rollInput("1d20")[0].results[0].t; e.rt = now; n++; }
+  const pool = modPool(), now = Date.now(); let n = 0, withMod = 0; const plain = [];
+  for (const e of state.entries) if (e.init === null && !e.gone) {
+    const m = findMod(e.name, pool); let t;
+    if (m) { try { t = eng.rollInput(String(m.f).slice(0, 60))[0].results[0].t; withMod++; } catch {} }
+    if (t === undefined) { t = eng.rollInput("1d20")[0].results[0].t; plain.push(e.name); }
+    e.init = t; e.rt = now; n++;
+  }
   if (!n) { flash("Todos já têm iniciativa."); return; }
   await save(); render();
+  flash(`🎲 ${n} rolada(s): ${withMod} com o modificador da ficha/notas` + (plain.length ? `; ${plain.length} em 1d20 puro (sem ficha com esse nome: ${plain.slice(0, 3).map(x => clip(x, 14)).join(", ")}${plain.length > 3 ? "…" : ""}).` : "."));
 }
 async function removeEntry(id) {
   if (state.turnId === id) {
@@ -372,7 +405,7 @@ function render() {
   $("bar").hidden = !isGM;
   $("bar").innerHTML = !isGM ? "" : !state.active
     ? `<button class="on" data-a="start">Iniciar</button><label class="chk"><input type="checkbox" id="hid" ${incHidden ? "checked" : ""}> incluir tokens ocultos</label>`
-    : `<button class="on" data-a="next">${state.started ? "Próximo ▶" : "Começar ▶"}</button><button data-a="prev" title="Voltar um turno">◀</button><button data-a="roll" title="Rola 1d20 para quem está sem valor">🎲 Vazios</button><button data-a="add">+ Selecionados</button><button data-a="end">Encerrar</button>`;
+    : `<button class="on" data-a="next">${state.started ? "Próximo ▶" : "Começar ▶"}</button><button data-a="prev" title="Voltar um turno">◀</button><button data-a="roll" title="Rola a iniciativa de quem está sem valor, com o modificador da ficha ou das notas (1d20 puro se não achar)">🎲 Vazios</button><button data-a="add">+ Selecionados</button><button data-a="end">Encerrar</button>`;
   $("rnd").textContent = state.active ? (state.started ? `Rodada ${state.round}` : "Preparação") : "";
   $("list").hidden = compact; $("now").hidden = !compact;
   if (compact) {
