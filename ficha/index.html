@@ -118,6 +118,7 @@ function calc(){
   $('#pp').textContent=10+parseInt($('#sk_13').textContent);
   const c=V('conj').value;
   $('#cd').textContent=c?8+pb+mod(c):'—';$('#am').textContent=c?sg(pb+mod(c)):'—';
+  pubMod();
 }
 
 // ===== Sistema de salvamento no Owlbear e no aparelho (baseado no Scribe!) =====
@@ -317,6 +318,22 @@ $('#clr').onclick=()=>{
   }catch(e){}
   calc();
 }
+
+// ===== Warpath: publica o modificador de iniciativa (o botão "Vazios" do Warpath rola com ele) =====
+var lastMod='',modT=null;
+function pubMod(){
+  clearTimeout(modT);
+  modT=setTimeout(async()=>{
+    if(!ready)return;
+    const name=(V('nome').value||'').trim().slice(0,60);
+    if(!name)return;
+    const b=parseInt($('#ini').textContent)||0;
+    const f='1d20'+(b?sg(b):'');
+    const sig=name+'|'+f;if(sig===lastMod)return;lastMod=sig;
+    try{await window.__sdk.player.setMetadata({'com.gaduart.warpath/mod-ficha':{name,f,ts:Date.now()}})}catch(e){lastMod=''}
+  },700);
+}
+readyP.then(pubMod);
 
 // ===== Rolar GM: manda só a fórmula pro Master Shield do mestre; quem rola e vê o resultado é só ele =====
 const MSG='com.gaduart.master-shield/g-',gmenu=$('#gmenu');
