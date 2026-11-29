@@ -39,7 +39,23 @@ button.alt.on{background:var(--ac);color:#1b1d2a;border-color:var(--ac)}button.s
 button.dots{background:none;border:none;color:var(--mut);cursor:pointer;font-size:18px;line-height:1;padding:2px 6px}
 .ab>div{position:relative}.ab button.dots{position:absolute;top:0;right:0}
 #gmenu{position:fixed;display:none;z-index:10;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
-#gmenu button{display:block;width:100%;text-align:left;white-space:nowrap}#ini{cursor:pointer}.stat{font-size:11px;color:var(--mut);align-self:center;margin-left:auto}</style></head><body>
+#gmenu button{display:block;width:100%;text-align:left;white-space:nowrap}#ini{cursor:pointer}.stat{font-size:11px;color:var(--mut);align-self:center;margin-left:auto}
+/* Blocos personalizados */
+.bk{background:#161826;border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.bkh{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.bkh input.bn{background:transparent;border-color:transparent;font-weight:700;padding:2px 4px}
+.bkh input.bn:focus{border-color:var(--line);background:#161826}
+.bbar{height:8px;border-radius:4px;background:#2d3045;overflow:hidden;margin-bottom:8px}
+.bbar i{display:block;height:100%;background:#2fb57a;transition:width .15s}.bbar i.lo{background:var(--rd)}
+.bval{display:flex;align-items:center;gap:6px}.bval input{text-align:center;font-weight:700;font-size:16px}
+.bval button{width:32px;height:32px;border-radius:50%;padding:0;font-size:18px;flex:none;background:var(--card);border:1px solid var(--line)}
+.bval .mn{color:#e0566a}.bval .pl{color:#2fb57a}.bval span{color:var(--mut)}
+.sqs{display:flex;flex-wrap:wrap;gap:8px 10px}.sq{display:flex;align-items:center;gap:4px}.sq span{font-size:12px}
+.sqb{width:24px;height:24px;padding:0;background:transparent;border:2px solid #4a5070;border-radius:4px;color:#2fb57a;font-size:15px;line-height:1}
+.sqb.on{border-color:#2fb57a;background:rgba(47,181,122,.15)}
+.bke{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:grid;gap:4px}
+.bke .ln span{color:var(--mut);width:18px;text-align:right}.bkt{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+</style></head><body>
 <div class="bar"><button id="exp">⬇ Exportar</button><button class="alt" id="imp">⬆ Importar</button><button class="alt" id="clr">Limpar</button><button class="alt" id="adv">Vantagem</button><button class="alt" id="dis">Desv.</button>
 <span id="st" class="stat">● Conectando ao Owlbear…</span>
 <input type="file" id="file" accept=".json" hidden></div>
@@ -63,6 +79,11 @@ button.dots{background:none;border:none;color:var(--mut);cursor:pointer;font-siz
 <div class="g g2" style="margin-top:6px"><div><label>Salvaguarda vs Morte — Sucessos</label>
 <input type="checkbox" data-k="ds1"><input type="checkbox" data-k="ds2"><input type="checkbox" data-k="ds3"></div>
 <div><label>Falhas</label><input type="checkbox" data-k="df1"><input type="checkbox" data-k="df2"><input type="checkbox" data-k="df3"></div></div></div>
+
+<div class="card"><h3>Blocos personalizados</h3><div id="blks"></div>
+<input type="hidden" data-k="blocos" value="[]">
+<button class="alt" id="badd">＋ Adicionar bloco</button>
+<div id="bopt" class="g g2" style="margin-top:6px;display:none"><button class="alt" data-new="bar">▬ Barra<br><small>vida, sanidade…</small></button><button class="alt" data-new="box">☐ Quadrados<br><small>marcáveis, com nomes</small></button></div></div>
 
 <div class="card"><h3>Atributos <small style="color:var(--mut)">(clique no modificador para rolar)</small></h3><div class="ab" id="abs"></div></div>
 <div class="card"><h3>Salvaguardas</h3><div id="svs"></div></div>
@@ -121,6 +142,76 @@ function calc(){
   pubMod();
 }
 
+// ===== Blocos personalizados (barras e quadrados marcáveis) =====
+// Tudo fica num único campo oculto (data-k="blocos") em JSON, então salva/exporta/importa junto com a ficha.
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let BK=[];const bkEdit=new Set();
+const bkStore=()=>{V('blocos').value=JSON.stringify(BK)};
+const bkSq=(q,i)=>`<button class="sqb${q.x?' on':''}" data-a="tog" data-i="${i}" title="${esc(q.n)}">${q.x?'✕':''}</button>${q.n?`<span>${esc(q.n)}</span>`:''}`;
+function bkHtml(b){
+  let h=`<div class="bk" data-bid="${esc(b.id)}"><div class="bkh"><input class="bn" data-f="n" value="${esc(b.n)}" placeholder="Nome do bloco"><button class="dots" data-a="edit" title="Opções" aria-label="Opções">⋯</button></div>`;
+  if(b.t=='bar'){
+    h+=`<div class="bbar"><i></i></div><div class="bval"><button class="mn" data-a="dec">−</button><input type="number" data-f="c" value="${b.c}"><span>/</span><input type="number" data-f="m" value="${b.m}"><button class="pl" data-a="inc">+</button></div>`;
+  }else{
+    h+=`<div class="sqs">${b.q.map((q,i)=>`<div class="sq">${bkSq(q,i)}</div>`).join('')}</div>`;
+  }
+  if(bkEdit.has(b.id)){
+    h+='<div class="bke">';
+    if(b.t=='box')h+=b.q.map((q,i)=>`<div class="ln"><span>${i+1}</span><input data-f="qn" data-i="${i}" value="${esc(q.n)}" placeholder="Nome do quadrado ${i+1}"><button class="sm alt" data-a="delq" data-i="${i}" title="Remover quadrado">✕</button></div>`).join('')
+      +'<div class="bkt"><button class="sm alt" data-a="addq">＋ Quadrado</button><button class="sm alt" data-a="addq5">＋ 5</button><button class="sm alt" data-a="clrq">Desmarcar todos</button></div>';
+    h+='<div class="bkt"><button class="sm alt" data-a="up">↑ Subir</button><button class="sm alt" data-a="dn">↓ Descer</button><button class="sm" style="background:var(--rd);color:#fff" data-a="del">🗑 Excluir bloco</button></div></div>';
+  }
+  return h+'</div>';
+}
+function bkFill(w){
+  const b=BK.find(x=>x.id==w.dataset.bid),i=w.querySelector('.bbar i');if(!b||!i)return;
+  const p=b.m>0?Math.max(0,Math.min(100,b.c/b.m*100)):0;
+  i.style.width=p+'%';i.classList.toggle('lo',p<=25);
+}
+function renderBlocks(){
+  try{const a=JSON.parse(V('blocos').value);BK=Array.isArray(a)?a.filter(b=>b&&b.id&&(b.t=='bar'||b.t=='box')):[]}catch(e){BK=[]}
+  BK.forEach(b=>{if(b.t=='box'&&!Array.isArray(b.q))b.q=[];if(b.t=='bar'){b.c=+b.c||0;b.m=+b.m||0}});
+  const box=$('#blks');box.innerHTML=BK.map(bkHtml).join('');
+  box.querySelectorAll('.bk').forEach(bkFill);
+}
+const bkOf=el=>{const w=el.closest('[data-bid]');return w?BK.find(b=>b.id==w.dataset.bid):null};
+$('#blks').addEventListener('input',e=>{
+  const el=e.target,f=el.dataset.f,b=bkOf(el);if(!b||!f)return;
+  const w=el.closest('.bk');
+  if(f=='n')b.n=el.value;
+  else if(f=='c'||f=='m'){b[f]=Math.max(0,parseInt(el.value)||0);bkFill(w)}
+  else if(f=='qn'){const i=+el.dataset.i;b.q[i].n=el.value;w.querySelectorAll('.sqs .sq')[i].innerHTML=bkSq(b.q[i],i)}
+  bkStore(); // o listener global de 'input' cuida de salvar
+});
+$('#blks').addEventListener('click',e=>{
+  const a=e.target.closest('[data-a]'),b=a&&bkOf(a);if(!b)return;
+  const act=a.dataset.a,i=+a.dataset.i,w=a.closest('.bk'),ix=BK.indexOf(b);
+  if(act=='edit'){bkEdit.has(b.id)?bkEdit.delete(b.id):bkEdit.add(b.id);renderBlocks();return}
+  if(act=='dec'||act=='inc'){b.c=Math.max(0,b.c+(act=='inc'?1:-1));w.querySelector('[data-f=c]').value=b.c;bkFill(w)}
+  else if(act=='tog'){b.q[i].x=!b.q[i].x;a.classList.toggle('on',b.q[i].x);a.textContent=b.q[i].x?'✕':''}
+  else{
+    if(act=='addq')b.q.push({n:'',x:false});
+    else if(act=='addq5')for(let k=0;k<5;k++)b.q.push({n:'',x:false});
+    else if(act=='delq')b.q.splice(i,1);
+    else if(act=='clrq')b.q.forEach(q=>q.x=false);
+    else if(act=='up'&&ix>0)[BK[ix-1],BK[ix]]=[BK[ix],BK[ix-1]];
+    else if(act=='dn'&&ix<BK.length-1)[BK[ix+1],BK[ix]]=[BK[ix],BK[ix+1]];
+    else if(act=='del'){if(!confirm('Excluir este bloco?'))return;BK.splice(ix,1);bkEdit.delete(b.id)}
+    bkStore();renderBlocks();
+  }
+  bkStore();changed();
+});
+$('#badd').onclick=()=>{const o=$('#bopt');o.style.display=o.style.display=='none'?'grid':'none'};
+$('#bopt').onclick=e=>{
+  const t=e.target.closest('[data-new]');if(!t)return;
+  const id=Math.random().toString(36).slice(2,9);
+  if(t.dataset.new=='bar')BK.push({id,t:'bar',n:'',c:0,m:0});
+  else{BK.push({id,t:'box',n:'',q:Array.from({length:6},()=>({n:'',x:false}))});bkEdit.add(id)}
+  $('#bopt').style.display='none';
+  bkStore();renderBlocks();changed();
+  const last=$('#blks').lastElementChild;if(last)last.querySelector('.bn').focus();
+};
+
 // ===== Sistema de salvamento no Owlbear e no aparelho (baseado no Scribe!) =====
 const SAVE_KEY='com.gaduart.forger/sheet', LS_KEY='forger-v1';
 const LIMIT=1024*1024;
@@ -143,6 +234,7 @@ function applyData(d){
     const val=(d&&k in d)?d[k]:DEFAULTS[k];
     if(el.type=='checkbox')el.checked=!!val;else el.value=val;
   });
+  renderBlocks();
   calc();
 }
 
