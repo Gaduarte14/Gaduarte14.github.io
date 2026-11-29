@@ -370,16 +370,18 @@ function findMod(name, pool) {
 //MOD-END
 async function rollEmpty() {
   if (!eng) { flash("Motor de dados não carregou."); return; }
-  const pool = modPool(), now = Date.now(); let n = 0, withMod = 0; const plain = [];
+  const pool = modPool(), now = Date.now(); let n = 0; const sem = [];
   for (const e of state.entries) if (e.init === null && !e.gone) {
     const m = findMod(e.name, pool); let t;
-    if (m) { try { t = eng.rollInput(String(m.f).slice(0, 60))[0].results[0].t; withMod++; } catch {} }
-    if (t === undefined) { t = eng.rollInput("1d20")[0].results[0].t; plain.push(e.name); }
+    if (m) { try { t = eng.rollInput(String(m.f).slice(0, 60))[0].results[0].t; } catch {} }
+    if (t === undefined) { sem.push(e.name); continue; }   // sem ficha/nota com esse nome: não rola, fica em branco
     e.init = t; e.rt = now; n++;
   }
-  if (!n) { flash("Todos já têm iniciativa."); return; }
-  await save(); render();
-  flash(`🎲 ${n} rolada(s): ${withMod} com o modificador da ficha/notas` + (plain.length ? `; ${plain.length} em 1d20 puro (sem ficha com esse nome: ${plain.slice(0, 3).map(x => clip(x, 14)).join(", ")}${plain.length > 3 ? "…" : ""}).` : "."));
+  if (!n && !sem.length) { flash("Todos já têm iniciativa."); return; }
+  if (n) { await save(); render(); }
+  const lista = sem.slice(0, 3).map(x => clip(x, 14)).join(", ") + (sem.length > 3 ? "…" : "");
+  if (!n) flash(`Nenhuma ficha/nota com o nome desses tokens (${lista}). Ficaram em branco.`);
+  else flash(`🎲 ${n} rolada(s) com o modificador da ficha/notas` + (sem.length ? `; ${sem.length} ${sem.length === 1 ? "ficou" : "ficaram"} em branco, sem ficha com esse nome: ${lista}.` : "."));
 }
 async function removeEntry(id) {
   if (state.turnId === id) {
@@ -405,7 +407,7 @@ function render() {
   $("bar").hidden = !isGM;
   $("bar").innerHTML = !isGM ? "" : !state.active
     ? `<button class="on" data-a="start">Iniciar</button><label class="chk"><input type="checkbox" id="hid" ${incHidden ? "checked" : ""}> incluir tokens ocultos</label>`
-    : `<button class="on" data-a="next">${state.started ? "Próximo ▶" : "Começar ▶"}</button><button data-a="prev" title="Voltar um turno">◀</button><button data-a="roll" title="Rola a iniciativa de quem está sem valor, com o modificador da ficha ou das notas (1d20 puro se não achar)">🎲 Vazios</button><button data-a="add">+ Selecionados</button><button data-a="end">Encerrar</button>`;
+    : `<button class="on" data-a="next">${state.started ? "Próximo ▶" : "Começar ▶"}</button><button data-a="prev" title="Voltar um turno">◀</button><button data-a="roll" title="Rola a iniciativa de quem está sem valor, com o modificador da ficha ou das notas. Quem não tiver ficha com o mesmo nome fica em branco">🎲 Vazios</button><button data-a="add">+ Selecionados</button><button data-a="end">Encerrar</button>`;
   $("rnd").textContent = state.active ? (state.started ? `Rodada ${state.round}` : "Preparação") : "";
   $("list").hidden = compact; $("now").hidden = !compact;
   if (compact) {
