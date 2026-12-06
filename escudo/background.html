@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Master Shield · background</title></head>
+<body>
+<script type="module">
+// Roda sempre (mesmo com o popover fechado). Só age no navegador do mestre:
+// pega as rolagens "Rolar GM" enviadas pelas fichas, rola, guarda e avisa.
+const ENG = "https://gaduarte14.github.io/dados/engine.js";
+const P = "com.gaduart.master-shield/", KG = P + "g-", INBOX = "ms-inbox", SEEN = "ms-seen";
+
+let OBR;
+for (const u of ["https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm", "https://esm.sh/@owlbear-rodeo/sdk@3"]) {
+  try { OBR = (await import(u)).default; break; } catch {}
+}
+if (OBR) {
+  const rj = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+  const wj = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const canStore = () => { try { localStorage.setItem("ms-t", "1"); localStorage.removeItem("ms-t"); return true; } catch { return false; } };
+  let eng = null;
+  const busy = new Set();
+
+  async function takeGm(k, v) {
+    if (busy.has(v.id)) return;
+    busy.add(v.id);
+    try {
+      const seen = rj(SEEN, []);
+      if (!seen.includes(v.id)) {
+        if (!eng) { try { eng = await import(ENG); } catch { return; } }
+        let rolls = null;
+        try { rolls = eng.rollInput(String(v.formula || "").slice(0, 60), v.mode === "adv" || v.mode === "dis" ? v.mode : null); } catch {}
+        seen.push(v.id); wj(SEEN, seen.slice(-100));
+        if (rolls) {
+          const quem = String(v.quem || "Jogador").slice(0, 60), rot = String(v.rotulo || "Rolagem").slice(0, 60);
+          const inbox = rj(INBOX, []);
+          let n = 0;
+          for (const r of rolls) for (const res of r.results)
+            inbox.push({ id: v.id + ":" + (n++), title: quem + " · " + rot, total: res.t, formula: r.formula, d: res.d, sub: v.pers ? "Personagem: " + String(v.pers).slice(0, 60) : "", at: Date.now() });
+          wj(INBOX, inbox.slice(-30));
+          try { OBR.notification.show(quem + " rolou " + rot + " em segredo"); } catch {}
+        }
+      }
+      OBR.room.setMetadata({ [k]: null }).catch(() => {});
+    } finally { busy.delete(v.id); }
+  }
+
+  function scan(m) {
+    for (const [k, v] of Object.entries(m || {}))
+      if (k.startsWith(KG) && v && typeof v === "object" && v.id && Date.now() - (v.ts || 0) < 864e5) takeGm(k, v);
+  }
+
+  OBR.onReady(async () => {
+    try {
+      if ((await OBR.player.getRole()) !== "GM") return;
+      if (!canStore()) return; // sem armazenamento, deixa o popover cuidar
+      scan(await OBR.room.getMetadata());
+      OBR.room.onMetadataChange(scan);
+    } catch {}
+  });
+}
+</script>
+</body></html>

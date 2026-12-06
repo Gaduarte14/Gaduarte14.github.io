@@ -1,9 +1,10 @@
 {
   "name": "Master Shield",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manifest_version": 1,
   "description": "Escudo do mestre: rola o dano em segredo e desconta o PV na ficha do jogador, com PV temporário e resistência.",
   "icon": "/escudo/icon.png",
+  "background_url": "/escudo/background.html",
   "action": {
     "title": "Master Shield",
     "icon": "/escudo/action-icon.svg",

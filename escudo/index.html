@@ -219,12 +219,12 @@ async function cancelPending() {
 // ===== Aba Outros: rolagem normal, só pro mestre =====
 let omode = null;
 const log2 = $("log2");
-function addOtherEntry({ title, total, formula, d, sub }) {
+function addOtherEntry({ title, total, formula, d, sub, at }) {
   const e = document.createElement("div"); e.className = "ent o";
   const hd = document.createElement("div"); hd.className = "hd";
   const n = document.createElement("span"); n.className = "n"; n.textContent = title;
   const t = document.createElement("b"); t.textContent = total;
-  const tm = document.createElement("time"); tm.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const tm = document.createElement("time"); tm.textContent = new Date(at || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   hd.append(n, t, tm);
   const det = document.createElement("div"); det.className = "det";
   det.textContent = formula + " ⟵ " + fd(d);
@@ -234,24 +234,56 @@ function addOtherEntry({ title, total, formula, d, sub }) {
   log2.prepend(e);
   while (log2.children.length > 10) log2.lastChild.remove();
 }
-// Rolagens secretas mandadas pelas fichas (botão "Rolar GM"): só o mestre rola e vê.
-const KG = P + "g-", seenG = new Set();
+// Rolagens secretas mandadas pelas fichas ("Rolar GM"): quem rola é o background.html
+// (roda sempre, mesmo com o popover fechado) e guarda o resultado no navegador do mestre.
+// O popover só mostra. Se o background não pegar a rolagem em ~4s, o popover rola ela (reserva).
+const KG = P + "g-", INBOX = "ms-inbox", SEEN = "ms-seen", SHOWN = "ms-shown";
+const shown = new Set(), busy = new Set();
 let unseen = 0;
-async function onGm(m) {
-  for (const [k, v] of Object.entries(m || {})) {
-    if (!k.startsWith(KG) || !v || typeof v !== "object" || !v.id || seenG.has(v.id) || Date.now() - (v.ts || 0) > 864e5) continue;
-    seenG.add(v.id);
-    if (!eng) { try { eng = await import(ENG); } catch { seenG.delete(v.id); continue; } }
-    let rolls;
-    try { rolls = eng.rollInput(String(v.formula || "").slice(0, 60), v.mode === "adv" || v.mode === "dis" ? v.mode : null); }
-    catch { continue; }
-    const quem = String(v.quem || "Jogador").slice(0, 60), rot = String(v.rotulo || "Rolagem").slice(0, 60);
-    for (const r of rolls) for (const res of r.results)
-      addOtherEntry({ title: quem + " · " + rot, total: res.t, formula: r.formula, d: res.d, sub: v.pers ? "Personagem: " + String(v.pers).slice(0, 60) : "" });
+const rj = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+const wj = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+function renderInbox() {
+  const since = rj(SHOWN, 0);
+  let last = since;
+  for (const e of rj(INBOX, [])) {
+    if (shown.has(e.id) || !(e.at > since)) continue;
+    shown.add(e.id);
+    addOtherEntry(e);
+    if (e.at > last) last = e.at;
     if ($("p-o").hidden) { unseen++; $("tab-o").textContent = "Outros (" + unseen + ")"; }
-    try { OBR.notification.show(quem + " rolou " + rot + " em segredo"); } catch {}
-    OBR.room.setMetadata({ [k]: null }).catch(() => {});
   }
+  if (last > since) wj(SHOWN, last);
+}
+async function takeGm(k, v) {
+  if (busy.has(v.id)) return;
+  busy.add(v.id);
+  try {
+    const seen = rj(SEEN, []);
+    if (!seen.includes(v.id)) {
+      if (!eng) { try { eng = await import(ENG); } catch { return; } }
+      let rolls = null;
+      try { rolls = eng.rollInput(String(v.formula || "").slice(0, 60), v.mode === "adv" || v.mode === "dis" ? v.mode : null); } catch {}
+      seen.push(v.id); wj(SEEN, seen.slice(-100));
+      if (rolls) {
+        const quem = String(v.quem || "Jogador").slice(0, 60), rot = String(v.rotulo || "Rolagem").slice(0, 60);
+        const inbox = rj(INBOX, []);
+        let n = 0;
+        for (const r of rolls) for (const res of r.results)
+          inbox.push({ id: v.id + ":" + (n++), title: quem + " · " + rot, total: res.t, formula: r.formula, d: res.d, sub: v.pers ? "Personagem: " + String(v.pers).slice(0, 60) : "", at: Date.now() });
+        wj(INBOX, inbox.slice(-30));
+        try { OBR.notification.show(quem + " rolou " + rot + " em segredo"); } catch {}
+      }
+    }
+    OBR.room.setMetadata({ [k]: null }).catch(() => {});
+  } finally { busy.delete(v.id); }
+}
+async function gmSweep(m) {
+  for (const [k, v] of Object.entries(m || {})) {
+    if (!k.startsWith(KG) || !v || typeof v !== "object" || !v.id || Date.now() - (v.ts || 0) > 864e5) continue;
+    if (Date.now() - (v.ts || 0) < 4000) continue; // dá a vez pro background
+    await takeGm(k, v);
+  }
+  renderInbox();
 }
 async function rollOther(text) {
   $("err2").textContent = "";
@@ -297,9 +329,11 @@ async function init() {
     if (k.startsWith(P) && (v === null || (v && typeof v === "object" && Date.now() - (v.ts || 0) > 864e5))) kill[k] = undefined;
   if (Object.keys(kill).length) OBR.room.setMetadata(kill).catch(() => {});
   onAck(m);
-  onGm(m);
-  OBR.room.onMetadataChange(m2 => { onAck(m2); onGm(m2); });
+  OBR.room.onMetadataChange(onAck);
   setupOther();
+  gmSweep(m);
+  addEventListener("storage", e => { if (e.key === INBOX) renderInbox(); });
+  setInterval(() => { OBR.room.getMetadata().then(gmSweep).catch(() => renderInbox()); }, 3000);
   $("go").onclick = run;
   $("inp").addEventListener("keydown", e => { if (e.key === "Enter") run(); });
   $("cancel").onclick = () => cancelPending().catch(e => { $("err").textContent = (e && e.message) || "erro"; });
