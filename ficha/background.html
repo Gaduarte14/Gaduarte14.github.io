@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Character Forger – controle de tokens</title>
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+
+const SAVE_KEY = "com.gaduart.forger/sheet"; // mesma chave usada pela ficha
+const LS_KEY   = "forger-v1";                // mesmo localStorage da ficha (mesma origem)
+const EPS = 0.01;
+
+// Normaliza: sem acentos, minúsculo, espaços únicos
+const nrm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .trim().toLowerCase().replace(/\s+/g, " ");
+
+let myId = "", role = "PLAYER", myName = "";
+const snap = new Map();   // id -> última posição/rotação/escala autorizada
+let lastWarn = 0;
+
+const take = it => ({
+  name: nrm(it.name),
+  position: { x: it.position.x, y: it.position.y },
+  rotation: it.rotation,
+  scale: { x: it.scale.x, y: it.scale.y }
+});
+const same = (s, it) =>
+  Math.abs(s.position.x - it.position.x) < EPS &&
+  Math.abs(s.position.y - it.position.y) < EPS &&
+  Math.abs(s.rotation - it.rotation) < EPS &&
+  Math.abs(s.scale.x - it.scale.x) < EPS &&
+  Math.abs(s.scale.y - it.scale.y) < EPS;
+
+// Nome do personagem: pega o mais recente entre o metadata do Owlbear e o localStorage
+function readName(meta) {
+  let best = null;
+  const rem = meta && meta[SAVE_KEY];
+  if (rem && rem.dados) best = { ts: rem.ts || 0, nome: rem.dados.nome };
+  try {
+    const loc = JSON.parse(localStorage.getItem(LS_KEY));
+    if (loc && loc.dados && (!best || (loc.ts || 0) > best.ts)) best = { ts: loc.ts || 0, nome: loc.dados.nome };
+  } catch (e) {}
+  return nrm(best && best.nome);
+}
+
+async function guard(items) {
+  const tokens = items.filter(i => i.layer === "CHARACTER" && !i.attachedTo);
+  const seen = new Set();
+  const revert = [];
+
+  for (const it of tokens) {
+    seen.add(it.id);
+    const s = snap.get(it.id);
+    if (role === "GM" || !s) { snap.set(it.id, take(it)); continue; }
+    // dono = quem tinha o nome do personagem ANTES da alteração (impede renomear para burlar)
+    const owner = !!myName && s.name === myName;
+    if (!owner && it.lastModifiedUserId === myId && !same(s, it)) revert.push(it.id);
+    else snap.set(it.id, take(it));
+  }
+  for (const id of [...snap.keys()]) if (!seen.has(id)) snap.delete(id);
+
+  if (revert.length) {
+    await OBR.scene.items.updateItems(revert, list => {
+      for (const it of list) {
+        const s = snap.get(it.id);
+        it.position = { ...s.position };
+        it.rotation = s.rotation;
+        it.scale = { ...s.scale };
+      }
+    });
+    if (Date.now() - lastWarn > 2500) {
+      lastWarn = Date.now();
+      OBR.notification.show(
+        myName ? "Você só pode mover o token com o nome do seu personagem."
+               : "Preencha o nome do personagem na ficha para poder mover seu token.",
+        "WARNING");
+    }
+  }
+}
+
+async function resync() {
+  snap.clear();
+  if (await OBR.scene.isReady()) await guard(await OBR.scene.items.getItems());
+}
+
+OBR.onReady(async () => {
+  myId = await OBR.player.getId();
+  role = await OBR.player.getRole();
+  myName = readName(await OBR.player.getMetadata());
+
+  OBR.player.onChange(p => {
+    const roleChanged = p.role !== role;
+    role = p.role;
+    myName = readName(p.metadata);
+    if (roleChanged) resync();
+  });
+  window.addEventListener("storage", async () => {
+    myName = readName(await OBR.player.getMetadata());
+  });
+
+  OBR.scene.onReadyChange(ready => { if (ready) resync(); else snap.clear(); });
+  OBR.scene.items.onChange(guard);
+  resync();
+});
+</script>
+</head>
+<body></body>
+</html>
