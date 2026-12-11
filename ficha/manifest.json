@@ -1,14 +1,14 @@
 {
   "name": "Character Forger",
-  "version": "1.3.0",
+  "version": "1.4.1",
   "manifest_version": 1,
   "description": "Ficha de personagem de D&D 5e para jogadores. Salva automaticamente na mesa do Owlbear e no aparelho, além de exportar/importar.",
-  "icon": "/ficha/icon.png",
-  "background_url":"/ficha/background.html",
+  "icon": "/ficha/icon.png?v=2",
+  "background_url": "/ficha/background.html?v=2",
   "action": {
     "title": "Character Forger",
-    "icon": "/ficha/action-icon.svg",
-    "popover": "/ficha/index.html",
+    "icon": "/ficha/action-icon.svg?v=2",
+    "popover": "/ficha/index.html?v=2",
     "width": 460,
     "height": 720
   }
