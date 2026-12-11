@@ -42,7 +42,14 @@ canvas{background:#0e0c18;border:2px solid var(--line);border-radius:6px}
 #rank li.me{color:var(--gold);font-weight:700}
 #pad{display:flex;justify-content:center;gap:10px;padding:6px 14px 12px}
 #pad button{min-width:60px;height:54px;font-size:22px;padding:0}
-#brbv{display:none;position:fixed;inset:0;z-index:5;background:#000 center/cover no-repeat;color:#fff;align-items:center;justify-content:center;text-align:center;padding:24px;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 2px 14px #000,0 0 4px #000;font:700 clamp(30px,8vw,80px)/1.2 Georgia,serif}
+#pad button.wide{flex:1;max-width:240px;font-size:18px}
+#cls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#cls button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 10px;min-width:104px}
+#cls button.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(224,164,74,.3)}
+#cls canvas{width:42px;height:54px;background:#f7f7f7;border:0;border-radius:4px}
+#cls b{font:700 14px Georgia,serif}
+#cls small{color:var(--mute);font-size:11px}
+#brbv{display:none;position:fixed;inset:0;z-index:5;background:#000;color:var(--ink);align-items:center;justify-content:center;text-align:center;padding:24px;font:700 clamp(30px,8vw,80px)/1.2 Georgia,serif}
 body.brb{background:#000}
 body.brb main,body.brb footer{display:none}
 body.brb #brbv{display:flex}
@@ -68,6 +75,7 @@ body.brb #exit{opacity:.4}
     <h2 id="ovt"></h2>
     <div id="ovb" hidden></div>
     <div id="ovn" hidden>Novo recorde!</div>
+    <div id="cls" hidden></div>
     <button class="go" id="ovgo">Jogar</button>
     <div id="ovh"></div>
     <div id="rank"></div>
@@ -78,21 +86,13 @@ body.brb #exit{opacity:.4}
 <div id="brbv">Já voltamos com o RPG</div>
 <script type="module">
 const Q = new URLSearchParams(location.search);
-const G = ["tetris", "pac", "brb"].includes(Q.get("g")) ? Q.get("g") : "snake";
+const G = ["tetris", "pac", "brb", "run"].includes(Q.get("g")) ? Q.get("g") : "snake";
 const $ = id => document.getElementById(id);
-const P = "com.gaduart.pausa/", KR = P + "r-", MID = P + "game", KB = P + "brb";
-const NAMES = { snake: "Cobra", tetris: "Tetris", pac: "Come-Come", brb: "Já voltamos" };
+const P = "com.gaduart.pausa/", KR = P + "r-", MID = P + "game";
+const NAMES = { snake: "Cobra", tetris: "Tetris", pac: "Come-Come", brb: "Já voltamos", run: "Corrida" };
 $("gname").textContent = NAMES[G];
 document.title = "Tavern Break · " + NAMES[G];
 if (G === "brb") document.body.classList.add("brb");   // tela preta "Já voltamos com o RPG"
-// texto e imagem de fundo da tela "Já voltamos" (editáveis pelo mestre, vêm da sala)
-function applyBrb(m) {
-  if (G !== "brb") return;
-  const c = (m && m[KB]) || {}, v = $("brbv");
-  v.textContent = typeof c.text === "string" && c.text.trim() ? c.text : "Já voltamos com o RPG";
-  const u = typeof c.img === "string" ? c.img.trim() : "";
-  v.style.backgroundImage = /^(https?:\/\/|data:image\/)/i.test(u) ? 'url("' + u.replace(/"/g, "%22") + '")' : "none";
-}
 
 //LOGIC-START
 // ---------- Cobra ----------
@@ -335,6 +335,107 @@ function pacStep(s, dt, rnd) {
   }
   if (s.pellets <= 0) s.won = 1.6;
 }
+// ---------- Corrida (endless runner estilo dinossauro) ----------
+const R_W = 600, R_H = 240, R_GY = 200, R_HX = 50;               // tela, chão e posição X do herói
+const R_V0 = 700, R_G = 2600;                                    // impulso do pulo e gravidade (px/s e px/s²)
+const R_AIR = 2 * R_V0 / R_G, R_PEAK = R_V0 * R_V0 / (2 * R_G);  // tempo total no ar e altura máxima do pulo
+const R_HITW = 30, R_TOL = 0.06, R_ULT_M = 300;                  // largura do herói, folga de timing (s) e metros pro especial
+const R_TYPES = [{ w: 18, h: 34 }, { w: 24, h: 48 }];            // cacto pequeno e grande
+const R_ULT = { mage: 5, warrior: 0.55, rogue: 6 };              // duração de cada especial (s)
+const runSpeed = dist => Math.min(620, 300 + dist * 0.5);        // velocidade (px/s) cresce com a distância (m)
+// Validação física: por quanto tempo (s) o pulo fica acima de uma altura h
+const runAirAbove = h => h >= R_PEAK ? 0 : R_AIR * Math.sqrt(1 - h / R_PEAK);
+// Largura máxima de um grupo de cactos de altura h que ainda dá pra pular com folga de ±R_TOL segundos
+const runMaxW = (sp, h) => sp * runAirAbove(h) * 0.9 - R_HITW - sp * 2 * R_TOL;
+// Espaço mínimo entre grupos: tempo de um pulo completo + tempo de reação, na velocidade atual
+const runMinGap = sp => sp * 1.06 * (R_AIR + 0.30);
+function runGroup(sp, dist, rnd) {
+  const maxN = dist < 80 ? 1 : dist < 250 ? 2 : 3;
+  const n = 1 + Math.floor(rnd() * maxN), pBig = Math.min(0.65, 0.3 + dist / 1500);
+  const c = []; let w = 0, h = 0;
+  for (let i = 0; i < n; i++) {
+    const t = rnd() < pBig ? R_TYPES[1] : R_TYPES[0];
+    const nw = w + (c.length ? 6 : 0) + t.w, nh = Math.max(h, t.h);
+    if (c.length && nw > runMaxW(sp, nh)) break;                 // não cabe: o grupo termina aqui (sempre pulável)
+    c.push({ dx: c.length ? w + 6 : 0, w: t.w, h: t.h }); w = nw; h = nh;
+  }
+  return { c, w, h };
+}
+function runNew(cls) {
+  return { cls, t: 0, speed: 300, dist: 0, scroll: 0, bonus: 0, score: 0, hy: 0, vy: 0, buf: 0, obs: [], since: 0, gap: 520,
+    ult: 0, ultD: 0, ultOn: null, ultT: 0, inv: 0, wave: null, fx: [], pops: [], over: false };
+}
+function runJump(s) {
+  if (s.over) return;
+  if (s.hy > 0 || s.vy > 0) { s.buf = 0.12; return; }            // no ar: guarda o pulo pra quando pousar
+  s.vy = R_V0; s.hy = 0.01;
+}
+function runUlt(s) {
+  if (s.over || s.ultOn || s.ult < 100) return false;
+  s.ult = 0; s.ultD = 0; s.ultOn = s.cls; s.ultT = R_ULT[s.cls];
+  if (s.cls === "mage") s.inv = 5;                               // escudo: invencível por 5s
+  else if (s.cls === "warrior") { s.inv = 0.6; s.wave = { x: R_HX + 20 }; }   // onda de choque
+  else s.inv = 6.5;                                              // sombras: 6s de piloto automático + 0,5s de folga no fim
+  return true;
+}
+// Piloto automático do ladino: pula quando o centro do cacto está a meio pulo de distância
+function runAuto(s) {
+  if (s.hy > 0 || s.vy > 0) return;
+  for (const o of s.obs) {
+    if (o.x + o.w < R_HX + 6) continue;                          // já passou
+    const dm = o.x + o.w / 2 - (R_HX + 6 + R_HITW / 2);
+    if (dm / s.speed <= R_AIR / 2 + 0.01) runJump(s);
+    break;
+  }
+}
+function runStep(s, dt, rnd) {
+  if (s.over) return;
+  s.t += dt;
+  const sp = s.speed = runSpeed(s.dist);
+  if (s.ultOn === "rogue" && s.ultT > 0) runAuto(s);
+  if (s.buf > 0) s.buf -= dt;
+  if (s.hy > 0 || s.vy > 0) {                                    // física do pulo (integração exata p/ gravidade constante)
+    s.hy += s.vy * dt - 0.5 * R_G * dt * dt; s.vy -= R_G * dt;
+    if (s.hy <= 0) { s.hy = 0; s.vy = 0; if (s.buf > 0) { s.buf = 0; runJump(s); } }
+  }
+  const d = sp * dt;
+  s.scroll += d; s.dist += d / 40;                               // 40px = 1 metro
+  if (!s.ultOn) { s.ultD += d / 40; s.ult = Math.min(100, s.ultD / R_ULT_M * 100); }
+  for (const o of s.obs) o.x -= d;
+  s.obs = s.obs.filter(o => o.x + o.w > -30);
+  s.since += d;
+  if (s.since >= s.gap) {                                        // gera o próximo grupo; o espaço encolhe com a distância
+    const g = runGroup(sp, s.dist, rnd);
+    s.obs.push({ x: R_W + 20, w: g.w, h: g.h, c: g.c });
+    s.gap = g.w + runMinGap(sp) + sp * Math.max(0, 1 - s.dist / 900) * (0.12 + 0.88 * rnd());
+    s.since = 0;
+  }
+  if (s.wave) {                                                  // Golpe Sísmico: destrói o que a onda alcança
+    s.wave.x += 1500 * dt;
+    const front = Math.min(s.wave.x, R_W);
+    for (const o of s.obs) if (!o.dead && o.x < front && o.x + o.w > R_HX) {
+      o.dead = true; const b = 30 * o.c.length; s.bonus += b;
+      s.pops.push({ x: o.x + o.w / 2, y: R_GY - o.h - 8, t: 0.9, txt: "+" + b });
+      for (let i = 0; i < 8; i++) s.fx.push({ x: o.x + rnd() * o.w, y: R_GY - rnd() * o.h, vx: 60 + rnd() * 220, vy: -150 - rnd() * 250, t: 0.6 });
+    }
+    s.obs = s.obs.filter(o => !o.dead);
+    if (s.wave.x > R_W + 60) s.wave = null;
+  }
+  for (const q of s.fx) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 1200 * dt; q.t -= dt; }
+  s.fx = s.fx.filter(q => q.t > 0);
+  for (const q of s.pops) { q.y -= 30 * dt; q.t -= dt; }
+  s.pops = s.pops.filter(q => q.t > 0);
+  if (s.inv <= 0) {                                              // colisão (caixas um pouco menores que o desenho)
+    const hx = R_HX + 6, hh = 46, top = R_GY - s.hy - hh;
+    for (const o of s.obs) for (const c of o.c) {
+      const cl = o.x + c.dx + 3, cw = c.w - 6, ct = R_GY - c.h + 4;
+      if (hx < cl + cw && hx + R_HITW > cl && top < R_GY && top + hh > ct) { s.over = true; return; }
+    }
+  }
+  s.inv = Math.max(0, s.inv - dt);
+  if (s.ultOn) { s.ultT -= dt; if (s.ultT <= 0) { s.ultOn = null; s.ultT = 0; } }
+  s.score = Math.floor(s.dist) + s.bonus;
+}
 //LOGIC-END
 
 // ---------- estado e recordes ----------
@@ -349,7 +450,6 @@ let bestV = loc(G);
 $("best").textContent = bestV;
 
 function readBoard(m) {
-  applyBrb(m);
   const b = {};
   for (const [k, v] of Object.entries(m || {})) if (k.startsWith(KR) && v && typeof v === "object") b[k.slice(KR.length)] = v;
   board = b;
@@ -534,8 +634,114 @@ function drawPac() {
   g.textAlign = "start";
 }
 const warn0 = (e, s) => s.fright < 2 && Math.floor(s.t * 6) % 2 === 0;
+// ---------- Corrida: classes, sprites e desenho ----------
+const CLS = {
+  mage: { n: "Mago", u: "Escudo Arcano", d: "Invencível 5s" },
+  warrior: { n: "Guerreiro", u: "Golpe Sísmico", d: "Destrói os cactos" },
+  rogue: { n: "Ladino", u: "Passo das Sombras", d: "Piloto auto 6s" }
+};
+let cls = (() => { try { const v = localStorage.getItem("pz-run-cls"); return CLS[v] ? v : "mage"; } catch { return "mage"; } })();
+let overAt = 0;
+function pickCls(k) {
+  if (!CLS[k] || state === "play") return;
+  cls = k; try { localStorage.setItem("pz-run-cls", k); } catch {}
+  for (const b of $("cls").children) b.classList.toggle("sel", b.dataset.k === k);
+}
+function initCls() {
+  if (G !== "run") return;
+  const box = $("cls"); box.textContent = "";
+  for (const k of Object.keys(CLS)) {
+    const b = document.createElement("button"); b.dataset.k = k;
+    const c = document.createElement("canvas"); c.width = 42; c.height = 54;
+    drawHero(c.getContext("2d"), k, 0, 0, 3, 2, "", "#535353", "#f7f7f7");
+    const n = document.createElement("b"); n.textContent = CLS[k].n;
+    const s1 = document.createElement("small"); s1.textContent = CLS[k].u;
+    const s2 = document.createElement("small"); s2.textContent = CLS[k].d;
+    b.append(c, n, s1, s2); b.onclick = () => pickCls(k); box.append(b);
+  }
+  pickCls(cls);
+}
+// Herói em pixel art (grade 14x18, u = tamanho do pixel). fr: 0/1 = passos, 2 = meio, 3 = no ar
+function drawHero(g, k, x, y, u, fr, pose, fg, bg) {
+  const R = (c, r, w, h, col) => { g.fillStyle = col || fg; g.fillRect(x + c * u, y + r * u, w * u, h * u); };
+  R(4, 4, 6, 5); R(4, 9, 6, 5); R(3, 10, 1, 3); R(10, 10, 2, 2);            // cabeça, tronco, braços
+  if (fr === 0) { R(4, 14, 2, 4); R(8, 14, 2, 2); }                           // pernas
+  else if (fr === 1) { R(4, 14, 2, 2); R(8, 14, 2, 4); }
+  else if (fr === 2) { R(4, 14, 2, 4); R(8, 14, 2, 4); }
+  else { R(4, 14, 2, 3); R(8, 14, 2, 3); }
+  if (k === "mage") {
+    R(3, 3, 8, 1); R(5, 1, 4, 2); R(6, 0, 2, 1);                              // chapéu pontudo
+    R(12, 4, 1, 14); R(11, 2, 3, 2); R(12, 3, 1, 1, bg);                      // cajado com orbe
+  } else if (k === "warrior") {
+    R(4, 2, 6, 3); R(6, 0, 2, 2); R(7, 4, 3, 1, bg); R(5, 12, 4, 1, bg);      // elmo, penacho, viseira, cinto
+    if (pose === "slam") { R(12, 8, 1, 2); R(11, 10, 3, 1); R(12, 11, 1, 7); } // espada cravada no chão
+    else { R(12, 1, 1, 8); R(11, 9, 3, 1); R(12, 10, 1, 2); }                 // espada erguida
+  } else {
+    R(4, 2, 7, 3); R(3, 4, 2, 6);                                             // capuz
+    R(11, 9, 1, 3); R(12, 10, 2, 1);                                          // adaga
+  }
+  R(8, 5, 1, 1, bg);                                                          // olho
+}
+function drawCactus(g, x, gy, w, h) {
+  const tw = w >= 22 ? 8 : 6, c0 = x + (w - tw) / 2;
+  g.fillRect(c0, gy - h, tw, h);
+  g.fillRect(x, gy - h * 0.5 - 4, c0 - x + 1, 4); g.fillRect(x, gy - h * 0.72, 4, h * 0.22 + 4);
+  g.fillRect(c0 + tw - 1, gy - h * 0.4 - 4, x + w - c0 - tw + 1, 4); g.fillRect(x + w - 4, gy - h * 0.62, 4, h * 0.22 + 4);
+}
+function drawRun() {
+  const g = cx, s = S, GY = R_GY;
+  const night = !!s && Math.floor(s.dist / 700) % 2 === 1;                    // a cada 700m inverte as cores
+  const FG = night ? "#e6e6e6" : "#535353", BG = night ? "#1d1d1d" : "#f7f7f7";
+  const sc = s ? s.scroll : 0, t = s ? s.t : performance.now() / 1000;
+  g.fillStyle = BG; g.fillRect(0, 0, R_W, R_H); g.fillStyle = FG;
+  g.globalAlpha = 0.3;                                                        // nuvens
+  for (let i = 0; i < 3; i++) {
+    const x = (((i * 260 + 60 - sc * 0.15) % 780) + 780) % 780 - 90, y = 50 + (i * 37) % 60;
+    g.fillRect(x, y, 44, 6); g.fillRect(x + 10, y - 6, 22, 6); g.fillRect(x + 6, y + 6, 30, 4);
+  }
+  g.globalAlpha = 1;
+  g.fillRect(0, GY, R_W, 2);                                                  // chão com pedrinhas
+  const bumps = [[10, 6, 6], [58, 10, 3], [96, 5, 12], [142, 12, 4], [176, 7, 8]], off = sc % 200;
+  for (let tx = -off; tx < R_W; tx += 200) for (const [bx, by, bw] of bumps) g.fillRect(tx + bx, GY + by, bw, 2);
+  if (s) for (const o of s.obs) for (const c of o.c) drawCactus(g, o.x + c.dx, GY, c.w, c.h);
+  const k = s ? s.cls : cls, air = !!s && (s.hy > 0 || s.vy > 0), top = GY - 54 - (s ? s.hy : 0);
+  const fr = air ? 3 : !s ? 2 : s.over ? 2 : [0, 2, 1, 2][Math.floor(s.t * 12) % 4];
+  g.globalAlpha = s && s.ultOn === "rogue" ? (Math.floor(s.t * 10) % 2 ? 0.3 : 0.65) : 1;   // ladino furtivo pisca
+  drawHero(g, k, R_HX, top, 3, fr, s && s.wave ? "slam" : "", FG, BG);
+  g.globalAlpha = 1;
+  if (s && s.ultOn === "mage" && (s.ultT > 1 || Math.floor(s.t * 8) % 2)) {  // escudo arcano
+    const hx = R_HX + 21, hy = top + 30;
+    g.save(); g.fillStyle = FG; g.strokeStyle = FG; g.lineWidth = 2;
+    g.globalAlpha = 0.08; g.beginPath(); g.arc(hx, hy, 44, 0, 7); g.fill();
+    g.globalAlpha = 0.35; g.beginPath(); g.arc(hx, hy, 39, 0, 7); g.stroke();
+    g.globalAlpha = 1; g.setLineDash([7, 5]); g.lineDashOffset = -s.t * 50; g.beginPath(); g.arc(hx, hy, 44, 0, 7); g.stroke();
+    g.restore();
+  }
+  if (s && s.wave) {                                                          // onda de choque
+    const wx = s.wave.x; g.fillStyle = FG; g.strokeStyle = FG; g.lineWidth = 3;
+    g.fillRect(R_HX + 30, GY - 4, Math.max(0, wx - R_HX - 30), 4);
+    for (let i = 0; i < 3; i++) { g.globalAlpha = 1 - i * 0.3; g.beginPath(); g.arc(wx - i * 16, GY, 46 - i * 10, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  g.fillStyle = FG;
+  if (s) for (const q of s.fx) g.fillRect(q.x, q.y, 4, 4);
+  g.font = "bold 16px monospace"; g.textAlign = "center";
+  if (s) for (const q of s.pops) g.fillText(q.txt, q.x, q.y);
+  // HUD: distância, recorde e barra do especial
+  const p5 = n => String(Math.floor(n)).padStart(5, "0");
+  g.textAlign = "right"; g.globalAlpha = 0.6; g.fillText("HI " + p5(bestV), R_W - 110, 24); g.globalAlpha = 1;
+  g.fillText(p5(s ? s.score : 0), R_W - 12, 24);
+  const uf = s ? (s.ultOn ? s.ultT / R_ULT[s.ultOn] : s.ult / 100) : 0, ready = !!s && !s.ultOn && s.ult >= 100;
+  g.strokeStyle = FG; g.lineWidth = 2; g.strokeRect(13, 13, 120, 12); g.fillRect(15, 15, 116 * uf, 8);
+  g.font = "bold 11px monospace"; g.textAlign = "left";
+  g.globalAlpha = ready ? 0.5 + 0.5 * Math.abs(Math.sin(t * 5)) : 1;
+  g.fillText(ready ? "PRONTO! (E)" : s && s.ultOn ? "ATIVO" : "ESPECIAL", 142, 24);
+  g.globalAlpha = 1; g.textAlign = "start";
+}
+
 function hud() {
   if (!S) return;
+  if (G === "run") $("gname").textContent = "Corrida · " + CLS[S.cls].n;
   $("score").textContent = S.score;
   if (G === "tetris") { $("lvl").textContent = S.level; $("lns").textContent = S.lines; }
   if (G === "pac") { $("hl").textContent = "♥".repeat(Math.max(0, S.lives)) || "—"; $("gname").textContent = "Come-Come · Nv " + S.level; }
@@ -549,6 +755,7 @@ function fit() {
 // ---------- fluxo do jogo ----------
 function showOv(kind, isNew) {
   ov.hidden = false;
+  $("cls").hidden = G !== "run";
   $("ovt").textContent = kind === "ready" ? NAMES[G] : "Fim de jogo";
   $("ovb").hidden = kind === "ready"; if (kind !== "ready") $("ovb").textContent = S.score + " pontos";
   $("ovn").hidden = !isNew;
@@ -558,6 +765,7 @@ function showOv(kind, isNew) {
 }
 function start() {
   if (state === "play" || G === "brb") return;
+  if (G === "run") { S = runNew(cls); S.startBest = bestV; ckT = 0; state = "play"; ov.hidden = true; acc = 0; last = performance.now(); $("score").textContent = 0; hud(); window.focus(); return; }
   if (G === "snake") { S = snakeNew(20); snakePlaceFood(S, rnd); } else if (G === "pac") S = pacNew(); else { S = tNew(); tSpawn(S, rnd); }
   S.startBest = bestV; ckT = 0;
   state = "play"; ov.hidden = true; acc = 0; last = performance.now();
@@ -565,7 +773,7 @@ function start() {
   window.focus();
 }
 function over() {
-  state = "over";
+  state = "over"; overAt = performance.now();
   const isNew = S.score > S.startBest;
   if (S.score > bestV) { bestV = S.score; saveLoc(G, bestV); $("best").textContent = bestV; }
   syncScore();
@@ -580,6 +788,9 @@ function act(a) {
   if (G === "snake") {
     const d = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }[a];
     if (d) snakeTurn(S, d);
+  } else if (G === "run") {
+    if (a === "jump") { if (!(S.ultOn === "rogue" && S.ultT > 0)) runJump(S); }   // com o piloto automático o jogador não pula
+    else if (a === "ult") runUlt(S);
   } else if (G === "pac") {
     const d = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }[a];
     if (d) { S.pac.wx = d.x; S.pac.wy = d.y; }
@@ -595,14 +806,15 @@ function act(a) {
 }
 function loop(ts) {
   if (state === "play") {
-    acc += Math.min(250, ts - last);
-    const iv = G === "pac" ? 1000 / 60 : G === "snake" ? Math.max(65, 140 - Math.floor(S.score / 10) * 3) : Math.max(60, 520 - (S.level - 1) * 48);
+    if (G === "run") { runStep(S, Math.min(0.05, (ts - last) / 1000), rnd); if (S.over) over(); }   // delta time real
+    else acc += Math.min(250, ts - last);
+    const iv = G === "run" ? 1e9 : G === "pac" ? 1000 / 60 : G === "snake" ? Math.max(65, 140 - Math.floor(S.score / 10) * 3) : Math.max(60, 520 - (S.level - 1) * 48);
     while (acc >= iv && state === "play") { acc -= iv; step(); }
     hud();
     ckT += ts - last; if (ckT > 3000) { ckT = 0; checkpoint(); }
   }
   last = ts;
-  if (G === "snake") drawSnake(); else if (G === "pac") drawPac(); else drawTet();
+  if (G === "snake") drawSnake(); else if (G === "pac") drawPac(); else if (G === "run") drawRun(); else drawTet();
   requestAnimationFrame(loop);
 }
 
@@ -613,6 +825,17 @@ const KEYS = {
 };
 addEventListener("keydown", e => {
   const k = e.key;
+  if (G === "run") {
+    if (e.repeat) { if (k === " " || k.startsWith("Arrow")) e.preventDefault(); return; }
+    if (state !== "play") {
+      if ((k === "Enter" || k === " ") && performance.now() - overAt > 450) { e.preventDefault(); start(); }
+      else if (["1", "2", "3"].includes(k)) pickCls(["mage", "warrior", "rogue"][k - 1]);
+      return;
+    }
+    if (k === " " || k === "ArrowUp" || k === "w" || k === "W") { e.preventDefault(); act("jump"); }
+    else if (k === "e" || k === "E" || k === "Shift") { e.preventDefault(); act("ult"); }
+    return;
+  }
   if (state !== "play") { if (k === "Enter" || k === " ") { e.preventDefault(); start(); } return; }
   if (k === " ") { e.preventDefault(); if (G === "tetris") act("drop"); return; }
   let a = KEYS[k];
@@ -625,10 +848,10 @@ $("ovgo").onclick = () => { if (state !== "play") start(); };
 
 (function bindPad() {
   const pad = $("pad");
-  const defs = G !== "tetris" ? [["left", "◀"], ["up", "▲"], ["down", "▼"], ["right", "▶"]]
+  const defs = G === "run" ? [["jump", "⤒ Pular"], ["ult", "★ Especial"]] : G !== "tetris" ? [["left", "◀"], ["up", "▲"], ["down", "▼"], ["right", "▶"]]
     : [["left", "◀"], ["rot", "⟳"], ["right", "▶"], ["down", "▼"], ["drop", "⤓"]];
   for (const [a, l] of defs) {
-    const b = document.createElement("button"); b.textContent = l; b.setAttribute("aria-label", a);
+    const b = document.createElement("button"); b.textContent = l; b.setAttribute("aria-label", a); if (G === "run") b.classList.add("wide");
     const rep = G === "tetris" && (a === "left" || a === "right" || a === "down");
     let t1 = null, t2 = null;
     const stop = () => { clearTimeout(t1); clearInterval(t2); };
@@ -643,6 +866,7 @@ $("ovgo").onclick = () => { if (state !== "play") start(); };
   let g = null;
   const cellPx = () => cv.getBoundingClientRect().width / (G === "snake" ? 20 : 10);
   st.addEventListener("pointerdown", e => {
+    if (G === "run") { if (state === "play" && !e.target.closest("button")) { act(e.pointerType === "mouse" ? "ult" : "jump"); e.preventDefault(); } return; }   // toque pula, clique do mouse = especial
     if (state !== "play" || e.target.closest("button")) return;
     g = { id: e.pointerId, ax: e.clientX, ay: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false };
     try { st.setPointerCapture(e.pointerId); } catch {}
@@ -674,11 +898,12 @@ $("ovgo").onclick = () => { if (state !== "play") start(); };
   st.addEventListener("pointercancel", endG);
 })();
 
-cv.width = G === "snake" ? 480 : G === "pac" ? 456 : 240; cv.height = G === "pac" ? 504 : 480;
+cv.width = G === "snake" ? 480 : G === "pac" ? 456 : G === "run" ? R_W : 240; cv.height = G === "pac" ? 504 : G === "run" ? R_H : 480;
 $("hx").hidden = G !== "pac";
-$("ovh").textContent = G === "pac" ? "Setas, WASD ou deslize o dedo. Coma todas as bolinhas e fuja dos fantasmas; as bolas grandes deixam você comê-los." : G === "snake" ? "Setas, WASD ou deslize o dedo na tela" : "← → mover · ↑ girar · ↓ descer · espaço: cair de vez\nNo celular: arraste pra mover, toque pra girar, puxe rápido pra baixo pra derrubar";
+$("ovh").textContent = G === "run" ? "Espaço ou ↑: pular · E, Shift ou clique: especial (barra cheia) · 1 2 3: classe\nNo celular: toque na tela pula e use o botão ★ Especial." : G === "pac" ? "Setas, WASD ou deslize o dedo. Coma todas as bolinhas e fuja dos fantasmas; as bolas grandes deixam você comê-los." : G === "snake" ? "Setas, WASD ou deslize o dedo na tela" : "← → mover · ↑ girar · ↓ descer · espaço: cair de vez\nNo celular: arraste pra mover, toque pra girar, puxe rápido pra baixo pra derrubar";
 $("ovh").style.whiteSpace = "pre-line";
 addEventListener("resize", fit); fit();
+initCls();
 showOv("ready", false);
 requestAnimationFrame(loop);
 </script></body></html>

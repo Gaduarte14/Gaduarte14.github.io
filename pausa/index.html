@@ -18,14 +18,14 @@ h1{margin:0;font:700 20px Georgia,serif;color:var(--gold)}
 .chip{font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
 .chip.on{color:#1c1a2b;background:var(--gold);border-color:var(--gold);font-weight:700}
 h2{margin:14px 0 6px;font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
-.games{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.games{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .card{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:10px 4px;text-align:center;cursor:pointer;font:inherit;color:var(--ink)}
 .card:hover{border-color:var(--mute)}
 .card[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 2px rgba(224,164,74,.25)}
 .card:disabled{opacity:.55;cursor:default}
 .card .e{font-size:28px;display:block}
-.card b{display:block;font:700 14px Georgia,serif;margin-top:2px}
-.card small{color:var(--mute);font-size:11px}
+.card b{display:block;font:700 13px Georgia,serif;margin-top:2px}
+.card small{color:var(--mute);font-size:10px}
 .card .live{display:none;color:var(--ok);font-size:11px;font-weight:700}
 .card.cur .live{display:block}
 button.act{width:100%;margin-top:10px;font:inherit;font-weight:700;font-size:15px;padding:12px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
@@ -35,19 +35,12 @@ button.act.pri{background:var(--gold);border-color:var(--gold);color:#1c1a2b}
 button.act.stop{background:var(--ok);border-color:var(--ok);color:#10281a}
 button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .note{margin-top:8px;font-size:12px;color:var(--mute);min-height:16px}
-.rank{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rank{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .rank div{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:8px;padding:8px}
 .rank h3{margin:0 0 4px;font-size:12px;color:var(--mute);font-weight:600}
 .rank ol{margin:0;padding:0 0 0 16px;font-size:12px}
 .rank li span{float:right;color:var(--gold)}
 .rank .none{font-size:12px;color:var(--mute)}
-.cfg{margin-top:10px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:9px;padding:10px}
-.cfg label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px}
-.cfg textarea,.cfg input{width:100%;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px;margin-bottom:8px}
-.cfg textarea{resize:vertical;min-height:54px}
-.cfg .row{display:flex;gap:8px}
-.cfg .row button{margin-top:0;padding:9px;font-size:13px}
-.cfg small{display:block;color:var(--mute);font-size:11px;margin-top:6px}
 .card.wide{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px}
 .card.wide .e{font-size:22px;display:inline}
 .card.wide b{display:inline;margin:0}
@@ -60,17 +53,10 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   <button class="card" id="c-snake" data-g="snake" aria-pressed="false"><span class="e">🐍</span><b>Cobra</b><small>Deslize o dedo</small><span class="live">● em jogo</span></button>
   <button class="card" id="c-tetris" data-g="tetris" aria-pressed="false"><span class="e">🧱</span><b>Tetris</b><small>Arraste e toque</small><span class="live">● em jogo</span></button>
   <button class="card" id="c-pac" data-g="pac" aria-pressed="false"><span class="e">🟡</span><b>Come-Come</b><small>Deslize o dedo</small><span class="live">● em jogo</span></button>
+  <button class="card" id="c-run" data-g="run" aria-pressed="false"><span class="e">🏃</span><b>Corrida</b><small>Toque pula</small><span class="live">● em jogo</span></button>
   <button class="card wide" id="c-brb" data-g="brb" aria-pressed="false"><span class="e">🎬</span><b>Já voltamos</b><small>Tela preta</small><span class="live">● no ar</span></button>
 </div>
 
-<div class="cfg" id="brbcfg" hidden>
-  <label for="btext">Texto da tela (aparece pros jogadores)</label>
-  <textarea id="btext" maxlength="200" placeholder="Já voltamos com o RPG"></textarea>
-  <label for="bimg">Imagem de fundo (link) — vazio = tela preta</label>
-  <input id="bimg" type="url" maxlength="500" placeholder="https://exemplo.com/imagem.jpg">
-  <div class="row"><button class="act pri" id="bsave">💾 Salvar</button><button class="act" id="bclear">⬛ Tela preta</button></div>
-  <small>Ao salvar, a tela atualiza na hora pra todo mundo. Use o link direto da imagem (termina em .jpg, .png, .webp…).</small>
-</div>
 <div id="gm" hidden>
   <button class="act pri" id="start">⏸ Pausar a mesa e começar</button>
   <button class="act" id="restart" hidden>🔄 Reiniciar para todos</button>
@@ -84,10 +70,10 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 <div class="rank" id="rank"></div>
 
 <script>
-const P = "com.gaduart.pausa/", KS = P + "state", KR = P + "r-", MID = P + "game", KB = P + "brb";
+const P = "com.gaduart.pausa/", KS = P + "state", KR = P + "r-", MID = P + "game";
 const $ = id => document.getElementById(id);
-const NAMES = { snake: "Cobra", tetris: "Tetris", pac: "Come-Come", brb: "Já voltamos" }, SCORED = ["snake", "tetris", "pac"], GAMES = [...SCORED, "brb"];
-let st0 = {}, OBR = null, role = null, myId = null, sel = "snake", st = { on: false }, board = {}, busy = false, ready = false, status = "Conectando…";
+const NAMES = { snake: "Cobra", tetris: "Tetris", pac: "Come-Come", brb: "Já voltamos", run: "Corrida" }, SCORED = ["snake", "tetris", "pac", "run"], GAMES = [...SCORED, "brb"];
+let OBR = null, role = null, myId = null, sel = "snake", st = { on: false }, board = {}, busy = false, ready = false, status = "Conectando…";
 try { const v = sessionStorage.getItem("tb-sel"); if (GAMES.includes(v)) sel = v; } catch {}
 
 function setNote(t) { $("note").textContent = t || ""; }
@@ -104,7 +90,6 @@ function render() {
     c.disabled = !gm || !OBR;
   }
   $("gm").hidden = !(gm && OBR);
-  $("brbcfg").hidden = !(gm && OBR && sel === "brb");
   $("start").hidden = on;
   $("start").textContent = sel === "brb" ? "⏸ Pausar a mesa e mostrar a tela preta" : "⏸ Pausar a mesa e começar " + NAMES[sel];
   $("restart").hidden = !on;
@@ -139,28 +124,13 @@ function renderRank() {
 }
 
 function onMeta(m) {
-  st0 = m || {};
   const s = m && m[KS];
   st = s && typeof s === "object" ? s : { on: false };
   const b = {};
   for (const [k, v] of Object.entries(m || {})) if (k.startsWith(KR) && v && typeof v === "object") b[k.slice(KR.length)] = v;
   board = b;
-  fillCfg();
   render();
 }
-function fillCfg(force) {
-  const c = (st0 && st0[KB]) || {};
-  if (force || document.activeElement !== $("btext")) $("btext").value = c.text || "";
-  if (force || document.activeElement !== $("bimg")) $("bimg").value = c.img || "";
-}
-async function saveBrb(img) {
-  const text = $("btext").value.trim().slice(0, 200), url = (img === undefined ? $("bimg").value : img).trim();
-  if (url && !/^https?:\/\//i.test(url)) { setNote("O link da imagem precisa começar com http:// ou https://"); return; }
-  try { await OBR.room.setMetadata({ [KB]: { text, img: url } }); $("bimg").value = url; setNote("Salvo! Já está valendo pra todos."); }
-  catch { setNote("Não consegui salvar. Tenta de novo."); }
-}
-$("bsave").onclick = () => saveBrb();
-$("bclear").onclick = () => { $("bimg").value = ""; saveBrb(""); };
 
 async function setState(next) {
   if (busy) return; busy = true;
