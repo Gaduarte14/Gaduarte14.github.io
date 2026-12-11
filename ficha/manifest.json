@@ -1,10 +1,10 @@
 {
   "name": "Character Forger",
-  "version": "1.4.0",
+  "version": "1.3.0",
   "manifest_version": 1,
-  "description": "Ficha de personagem de D&D 5e para jogadores. Salva automaticamente na mesa do Owlbear e no aparelho, além de exportar/importar. Cada jogador só move o token com o mesmo nome do seu personagem; o mestre move todos.",
+  "description": "Ficha de personagem de D&D 5e para jogadores. Salva automaticamente na mesa do Owlbear e no aparelho, além de exportar/importar.",
   "icon": "/ficha/icon.png",
-  "background_url": "/ficha/background.html",
+  "background_url":"/ficha/background.html",
   "action": {
     "title": "Character Forger",
     "icon": "/ficha/action-icon.svg",
