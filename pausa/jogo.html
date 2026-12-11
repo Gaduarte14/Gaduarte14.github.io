@@ -339,27 +339,32 @@ function pacStep(s, dt, rnd) {
 const R_W = 600, R_H = 240, R_GY = 200, R_HX = 50;               // tela, chão e posição X do herói
 const R_V0 = 700, R_G = 2600;                                    // impulso do pulo e gravidade (px/s e px/s²)
 const R_AIR = 2 * R_V0 / R_G, R_PEAK = R_V0 * R_V0 / (2 * R_G);  // tempo total no ar e altura máxima do pulo
-const R_HITW = 30, R_TOL = 0.06, R_ULT_M = 300;                  // largura do herói, folga de timing (s) e metros pro especial
-const R_TYPES = [{ w: 18, h: 34 }, { w: 24, h: 48 }];            // cacto pequeno e grande
+const R_HITW = 30, R_TOL = 0.05, R_ULT_M = 300, R_DW = 40;                  // largura do herói, folga de timing (s) e metros pro especial
+const R_TYPES = [{ w: 16, h: 34 }, { w: 24, h: 48 }];            // cacto pequeno e grande
 const R_ULT = { mage: 5, warrior: 0.55, rogue: 6 };              // duração de cada especial (s)
 const runSpeed = dist => Math.min(620, 300 + dist * 0.5);        // velocidade (px/s) cresce com a distância (m)
 // Validação física: por quanto tempo (s) o pulo fica acima de uma altura h
 const runAirAbove = h => h >= R_PEAK ? 0 : R_AIR * Math.sqrt(1 - h / R_PEAK);
 // Largura máxima de um grupo de cactos de altura h que ainda dá pra pular com folga de ±R_TOL segundos
 const runMaxW = (sp, h) => sp * runAirAbove(h) * 0.9 - R_HITW - sp * 2 * R_TOL;
-// Espaço mínimo entre grupos: tempo de um pulo completo + tempo de reação, na velocidade atual
-const runMinGap = sp => sp * 1.06 * (R_AIR + 0.30);
+// Espaço mínimo entre obstáculos: um pulo completo + a folga de timing dos dois lados (bem mais curto que antes, ritmo do Chrome Dino)
+const runMinGap = sp => sp * 1.04 * (R_AIR + 2 * R_TOL);
 function runGroup(sp, dist, rnd) {
-  const maxN = dist < 80 ? 1 : dist < 250 ? 2 : 3;
-  const n = 1 + Math.floor(rnd() * maxN), pBig = Math.min(0.65, 0.3 + dist / 1500);
+  const r = rnd(), n = r < 0.45 ? 1 : r < 0.8 ? 2 : 3, pBig = Math.min(0.65, 0.3 + dist / 1500);   // isolado ou cluster de 2-3 colados
   const c = []; let w = 0, h = 0;
   for (let i = 0; i < n; i++) {
     const t = rnd() < pBig ? R_TYPES[1] : R_TYPES[0];
-    const nw = w + (c.length ? 6 : 0) + t.w, nh = Math.max(h, t.h);
+    const nw = w + (c.length ? 2 : 0) + t.w, nh = Math.max(h, t.h);
     if (c.length && nw > runMaxW(sp, nh)) break;                 // não cabe: o grupo termina aqui (sempre pulável)
-    c.push({ dx: c.length ? w + 6 : 0, w: t.w, h: t.h }); w = nw; h = nh;
+    c.push({ dx: c.length ? w + 2 : 0, w: t.w, h: t.h }); w = nw; h = nh;
   }
   return { c, w, h };
+}
+// Dragão voador (a partir de 300 pontos): sempre baixo o bastante pra pular por cima com o pulo normal
+function runDragon(sp, rnd) {
+  const b = rnd() < 0.5 ? 2 : 20, top = b + 33;                  // altura do voo: baixo ou médio
+  if (runMaxW(sp, top) < R_DW) return null;                      // só aparece se a física garantir que dá pra pular
+  return { kind: "dragon", w: 66, h: top, b, c: [{ dx: 10, w: 46, h: top, hb: b + 3 }], fired: false, fireT: 0, fx0: 0 };
 }
 function runNew(cls) {
   return { cls, t: 0, speed: 300, dist: 0, scroll: 0, bonus: 0, score: 0, hy: 0, vy: 0, buf: 0, obs: [], since: 0, gap: 520,
@@ -405,16 +410,18 @@ function runStep(s, dt, rnd) {
   s.obs = s.obs.filter(o => o.x + o.w > -30);
   s.since += d;
   if (s.since >= s.gap) {                                        // gera o próximo grupo; o espaço encolhe com a distância
-    const g = runGroup(sp, s.dist, rnd);
-    s.obs.push({ x: R_W + 20, w: g.w, h: g.h, c: g.c });
-    s.gap = g.w + runMinGap(sp) + sp * Math.max(0, 1 - s.dist / 900) * (0.12 + 0.88 * rnd());
+    let g = null;
+    if (s.score >= 300 && rnd() < Math.min(0.45, 0.25 + (s.score - 300) / 3000)) g = runDragon(sp, rnd);   // dragão no lugar de alguns cactos
+    if (!g) g = runGroup(sp, s.dist, rnd);
+    s.obs.push(Object.assign({ x: R_W + 20 }, g));
+    s.gap = g.w + runMinGap(sp) + sp * (0.05 + 0.45 * rnd()) * Math.max(0.25, 1 - s.dist / 700);
     s.since = 0;
   }
   if (s.wave) {                                                  // Golpe Sísmico: destrói o que a onda alcança
     s.wave.x += 1500 * dt;
     const front = Math.min(s.wave.x, R_W);
     for (const o of s.obs) if (!o.dead && o.x < front && o.x + o.w > R_HX) {
-      o.dead = true; const b = 30 * o.c.length; s.bonus += b;
+      o.dead = true; const b = o.kind === "dragon" ? 50 : 30 * o.c.length; s.bonus += b;
       s.pops.push({ x: o.x + o.w / 2, y: R_GY - o.h - 8, t: 0.9, txt: "+" + b });
       for (let i = 0; i < 8; i++) s.fx.push({ x: o.x + rnd() * o.w, y: R_GY - rnd() * o.h, vx: 60 + rnd() * 220, vy: -150 - rnd() * 250, t: 0.6 });
     }
@@ -425,11 +432,20 @@ function runStep(s, dt, rnd) {
   s.fx = s.fx.filter(q => q.t > 0);
   for (const q of s.pops) { q.y -= 30 * dt; q.t -= dt; }
   s.pops = s.pops.filter(q => q.t > 0);
+  for (const o of s.obs) if (o.kind === "dragon") {             // se chegar perto e o herói ainda estiver no chão, o dragão cospe fogo
+    const gap = o.x + 13 - (R_HX + 6 + R_HITW), fg = Math.max(30, sp * (R_AIR / 2 - R_TOL) - (R_HITW + R_DW) / 2 - 6);
+    if (!o.fired && s.hy <= 0 && s.vy <= 0 && gap > 0 && gap < fg) { o.fired = true; o.fireT = 0.45; o.fx0 = o.x; }
+    if (o.fireT > 0) {
+      o.fireT -= dt;
+      const head = o.fx0 - 1000 * (0.45 - o.fireT);              // ponta da labareda; só queima quem ainda está no chão
+      if (s.inv <= 0 && s.hy < 8 && head <= R_HX + 6 + R_HITW) { s.over = true; return; }
+    }
+  }
   if (s.inv <= 0) {                                              // colisão (caixas um pouco menores que o desenho)
     const hx = R_HX + 6, hh = 46, top = R_GY - s.hy - hh;
     for (const o of s.obs) for (const c of o.c) {
-      const cl = o.x + c.dx + 3, cw = c.w - 6, ct = R_GY - c.h + 4;
-      if (hx < cl + cw && hx + R_HITW > cl && top < R_GY && top + hh > ct) { s.over = true; return; }
+      const cl = o.x + c.dx + 3, cw = c.w - 6, ct = R_GY - c.h + 4, cb = R_GY - (c.hb || 0);
+      if (hx < cl + cw && hx + R_HITW > cl && top < cb && top + hh > ct) { s.over = true; return; }
     }
   }
   s.inv = Math.max(0, s.inv - dt);
@@ -688,6 +704,25 @@ function drawCactus(g, x, gy, w, h) {
   g.fillRect(x, gy - h * 0.5 - 4, c0 - x + 1, 4); g.fillRect(x, gy - h * 0.72, 4, h * 0.22 + 4);
   g.fillRect(c0 + tw - 1, gy - h * 0.4 - 4, x + w - c0 - tw + 1, 4); g.fillRect(x + w - 4, gy - h * 0.62, 4, h * 0.22 + 4);
 }
+// Dragão pixelado (grade 22x14) com 3 posições de asa; boca aberta + labareda quando está atacando
+function drawDragon(g, o, s, GY, FG, BG) {
+  const u = 3, x = o.x, y = GY - o.b - 14 * u, open = o.fireT > 0, wing = [0, 1, 2, 1][Math.floor(s.t * 10) % 4];
+  const R = (c, r, w, h, col) => { g.fillStyle = col || FG; g.fillRect(x + c * u, y + r * u, w * u, h * u); };
+  if (open) { R(0, 5, 6, 2); R(4, 7, 2, 2); R(0, 8, 4, 1); } else R(0, 5, 6, 4);   // cabeça (boca aberta ou fechada)
+  R(4, 3, 2, 2); R(6, 2, 1, 2); R(3, 5, 1, 1, BG);                                  // chifres e olho
+  R(6, 6, 3, 3); R(8, 6, 9, 5); R(17, 8, 3, 2); R(20, 7, 2, 2); R(10, 11, 1, 2); R(14, 11, 1, 2);   // pescoço, corpo, cauda, patas
+  if (wing === 0) { R(14, 0, 2, 1); R(12, 1, 4, 1); R(11, 2, 6, 1); R(11, 3, 5, 1); R(10, 4, 5, 1); R(10, 5, 4, 1); }   // asa pra cima
+  else if (wing === 1) { R(6, 5, 12, 1); R(8, 4, 1, 1); R(16, 4, 1, 1); }                                                // asa aberta
+  else { R(8, 11, 10, 1); R(9, 12, 8, 1); R(10, 13, 5, 1); }                                                              // asa pra baixo
+  if (open) {
+    const mx = x + 1, my = y + 7 * u + 1, head = Math.max(-20, o.fx0 - 1000 * (0.45 - o.fireT)), len = Math.max(mx - head, 1);
+    for (let xx = mx - 3; xx > head; xx -= 7) {
+      const k = (mx - xx) / len, h = (7 + 16 * k) * (0.8 + 0.4 * Math.abs(Math.sin(s.t * 40 + xx * 0.2)));
+      g.fillStyle = FG; g.fillRect(xx - 7, my - h / 2, 8, h);
+      g.fillStyle = BG; g.fillRect(xx - 7, my - h / 5, 8, h * 0.4);
+    }
+  }
+}
 function drawRun() {
   const g = cx, s = S, GY = R_GY;
   const night = !!s && Math.floor(s.dist / 700) % 2 === 1;                    // a cada 700m inverte as cores
@@ -703,7 +738,7 @@ function drawRun() {
   g.fillRect(0, GY, R_W, 2);                                                  // chão com pedrinhas
   const bumps = [[10, 6, 6], [58, 10, 3], [96, 5, 12], [142, 12, 4], [176, 7, 8]], off = sc % 200;
   for (let tx = -off; tx < R_W; tx += 200) for (const [bx, by, bw] of bumps) g.fillRect(tx + bx, GY + by, bw, 2);
-  if (s) for (const o of s.obs) for (const c of o.c) drawCactus(g, o.x + c.dx, GY, c.w, c.h);
+  if (s) for (const o of s.obs) { if (o.kind === "dragon") drawDragon(g, o, s, GY, FG, BG); else for (const c of o.c) drawCactus(g, o.x + c.dx, GY, c.w, c.h); }
   const k = s ? s.cls : cls, air = !!s && (s.hy > 0 || s.vy > 0), top = GY - 54 - (s ? s.hy : 0);
   const fr = air ? 3 : !s ? 2 : s.over ? 2 : [0, 2, 1, 2][Math.floor(s.t * 12) % 4];
   g.globalAlpha = s && s.ultOn === "rogue" ? (Math.floor(s.t * 10) % 2 ? 0.3 : 0.65) : 1;   // ladino furtivo pisca
