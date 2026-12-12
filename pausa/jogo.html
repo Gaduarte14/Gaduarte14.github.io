@@ -341,7 +341,7 @@ const R_V0 = 700, R_G = 2600;                                    // impulso do p
 const R_AIR = 2 * R_V0 / R_G, R_PEAK = R_V0 * R_V0 / (2 * R_G);  // tempo total no ar e altura máxima do pulo
 const R_HITW = 30, R_TOL = 0.05, R_ULT_M = 300, R_DW = 40;                  // largura do herói, folga de timing (s) e metros pro especial
 const R_TYPES = [{ w: 16, h: 34 }, { w: 24, h: 48 }];            // cacto pequeno e grande
-const R_ULT = { mage: 5, warrior: 0.55, rogue: 6 };              // duração de cada especial (s)
+const R_ULT = { mage: 5, warrior: 0.55, rogue: 6, bard: 6, monk: 6 };              // duração de cada especial (s)
 const runSpeed = dist => Math.min(620, 300 + dist * 0.5);        // velocidade (px/s) cresce com a distância (m)
 // Validação física: por quanto tempo (s) o pulo fica acima de uma altura h
 const runAirAbove = h => h >= R_PEAK ? 0 : R_AIR * Math.sqrt(1 - h / R_PEAK);
@@ -368,11 +368,14 @@ function runDragon(sp, rnd) {
 }
 function runNew(cls) {
   return { cls, t: 0, speed: 300, dist: 0, scroll: 0, bonus: 0, score: 0, hy: 0, vy: 0, buf: 0, obs: [], since: 0, gap: 520,
-    ult: 0, ultD: 0, ultOn: null, ultT: 0, inv: 0, wave: null, fx: [], pops: [], over: false };
+    ult: 0, ultD: 0, ultOn: null, ultT: 0, inv: 0, wave: null, fx: [], pops: [], gust: [], slow: 1, gs: 1, over: false };
 }
 function runJump(s) {
   if (s.over) return;
-  if (s.hy > 0 || s.vy > 0) { s.buf = 0.12; return; }            // no ar: guarda o pulo pra quando pousar
+  if (s.hy > 0 || s.vy > 0) {
+    if (s.ultOn === "monk") { s.vy = R_V0 * 0.8; s.gust.push({ x: R_HX + 21, y: R_GY - s.hy, t: 0.35 }); return; }   // Passos no Vento: novo impulso no ar
+    s.buf = 0.12; return;                                         // no ar: guarda o pulo pra quando pousar
+  }
   s.vy = R_V0; s.hy = 0.01;
 }
 function runUlt(s) {
@@ -380,7 +383,7 @@ function runUlt(s) {
   s.ult = 0; s.ultD = 0; s.ultOn = s.cls; s.ultT = R_ULT[s.cls];
   if (s.cls === "mage") s.inv = 5;                               // escudo: invencível por 5s
   else if (s.cls === "warrior") { s.inv = 0.6; s.wave = { x: R_HX + 20 }; }   // onda de choque
-  else s.inv = 6.5;                                              // sombras: 6s de piloto automático + 0,5s de folga no fim
+  else if (s.cls === "rogue") s.inv = 6.5;                                              // sombras: 6s de piloto automático + 0,5s de folga no fim
   return true;
 }
 // Piloto automático do ladino: pula quando o centro do cacto está a meio pulo de distância
@@ -396,25 +399,30 @@ function runAuto(s) {
 function runStep(s, dt, rnd) {
   if (s.over) return;
   s.t += dt;
-  const sp = s.speed = runSpeed(s.dist);
+  const sp0 = runSpeed(s.dist);                                  // velocidade "real" do nível (usada pra validar a geração)
+  s.slow += ((s.ultOn === "bard" ? 0.5 : 1) - s.slow) * Math.min(1, dt * 6);   // Sinfonia Temporal: câmera lenta suave
+  const sp = s.speed = sp0 * s.slow;                             // velocidade efetiva de obstáculos e cenário
   if (s.ultOn === "rogue" && s.ultT > 0) runAuto(s);
   if (s.buf > 0) s.buf -= dt;
+  s.gs += ((s.ultOn === "monk" ? 0.5 : 1) - s.gs) * Math.min(1, dt * 3);   // monge flutua; ao acabar a gravidade volta aos poucos
   if (s.hy > 0 || s.vy > 0) {                                    // física do pulo (integração exata p/ gravidade constante)
-    s.hy += s.vy * dt - 0.5 * R_G * dt * dt; s.vy -= R_G * dt;
+    const gg = R_G * s.gs;
+    s.hy += s.vy * dt - 0.5 * gg * dt * dt; s.vy -= gg * dt;
+    if (s.hy > 130) { s.hy = 130; if (s.vy > 0) s.vy = 0; }       // teto da tela
     if (s.hy <= 0) { s.hy = 0; s.vy = 0; if (s.buf > 0) { s.buf = 0; runJump(s); } }
   }
-  const d = sp * dt;
-  s.scroll += d; s.dist += d / 40;                               // 40px = 1 metro
-  if (!s.ultOn) { s.ultD += d / 40; s.ult = Math.min(100, s.ultD / R_ULT_M * 100); }
+  const d = sp * dt, dRaw = sp0 * dt;
+  s.scroll += d; s.dist += dRaw / 40 * (s.ultOn === "bard" ? 1.5 : 1);   // 40px = 1 metro; pontos seguem no ritmo normal (x1,5 na sinfonia)
+  if (!s.ultOn) { s.ultD += dRaw / 40; s.ult = Math.min(100, s.ultD / R_ULT_M * 100); }
   for (const o of s.obs) o.x -= d;
   s.obs = s.obs.filter(o => o.x + o.w > -30);
   s.since += d;
   if (s.since >= s.gap) {                                        // gera o próximo grupo; o espaço encolhe com a distância
     let g = null;
-    if (s.score >= 300 && rnd() < Math.min(0.45, 0.25 + (s.score - 300) / 3000)) g = runDragon(sp, rnd);   // dragão no lugar de alguns cactos
-    if (!g) g = runGroup(sp, s.dist, rnd);
+    if (s.score >= 300 && rnd() < Math.min(0.45, 0.25 + (s.score - 300) / 3000)) g = runDragon(sp0, rnd);   // dragão no lugar de alguns cactos
+    if (!g) g = runGroup(sp0, s.dist, rnd);
     s.obs.push(Object.assign({ x: R_W + 20 }, g));
-    s.gap = g.w + runMinGap(sp) + sp * (0.05 + 0.45 * rnd()) * Math.max(0.25, 1 - s.dist / 700);
+    s.gap = g.w + runMinGap(sp0) + sp0 * (0.05 + 0.45 * rnd()) * Math.max(0.25, 1 - s.dist / 700);
     s.since = 0;
   }
   if (s.wave) {                                                  // Golpe Sísmico: destrói o que a onda alcança
@@ -432,6 +440,8 @@ function runStep(s, dt, rnd) {
   s.fx = s.fx.filter(q => q.t > 0);
   for (const q of s.pops) { q.y -= 30 * dt; q.t -= dt; }
   s.pops = s.pops.filter(q => q.t > 0);
+  for (const q of s.gust) { q.t -= dt; q.x -= d; }
+  s.gust = s.gust.filter(q => q.t > 0);
   for (const o of s.obs) if (o.kind === "dragon") {             // se chegar perto e o herói ainda estiver no chão, o dragão cospe fogo
     const gap = o.x + 13 - (R_HX + 6 + R_HITW), fg = Math.max(30, sp * (R_AIR / 2 - R_TOL) - (R_HITW + R_DW) / 2 - 6);
     if (!o.fired && s.hy <= 0 && s.vy <= 0 && gap > 0 && gap < fg) { o.fired = true; o.fireT = 0.45; o.fx0 = o.x; }
@@ -449,7 +459,7 @@ function runStep(s, dt, rnd) {
     }
   }
   s.inv = Math.max(0, s.inv - dt);
-  if (s.ultOn) { s.ultT -= dt; if (s.ultT <= 0) { s.ultOn = null; s.ultT = 0; } }
+  if (s.ultOn) { s.ultT -= dt; if (s.ultT <= 0) { if (s.ultOn === "monk") s.inv = Math.max(s.inv, 0.8); s.ultOn = null; s.ultT = 0; } }   // monge ganha 0,8s de folga pra pousar
   s.score = Math.floor(s.dist) + s.bonus;
 }
 //LOGIC-END
@@ -654,7 +664,9 @@ const warn0 = (e, s) => s.fright < 2 && Math.floor(s.t * 6) % 2 === 0;
 const CLS = {
   mage: { n: "Mago", u: "Escudo Arcano", d: "Invencível 5s" },
   warrior: { n: "Guerreiro", u: "Golpe Sísmico", d: "Destrói os cactos" },
-  rogue: { n: "Ladino", u: "Passo das Sombras", d: "Piloto auto 6s" }
+  rogue: { n: "Ladino", u: "Passo das Sombras", d: "Piloto auto 6s" },
+  bard: { n: "Bardo", u: "Sinfonia Temporal", d: "Câmera lenta 6s" },
+  monk: { n: "Monge", u: "Passos no Vento", d: "Pulos infinitos 6s" }
 };
 let cls = (() => { try { const v = localStorage.getItem("pz-run-cls"); return CLS[v] ? v : "mage"; } catch { return "mage"; } })();
 let overAt = 0;
@@ -692,6 +704,15 @@ function drawHero(g, k, x, y, u, fr, pose, fg, bg) {
     R(4, 2, 6, 3); R(6, 0, 2, 2); R(7, 4, 3, 1, bg); R(5, 12, 4, 1, bg);      // elmo, penacho, viseira, cinto
     if (pose === "slam") { R(12, 8, 1, 2); R(11, 10, 3, 1); R(12, 11, 1, 7); } // espada cravada no chão
     else { R(12, 1, 1, 8); R(11, 9, 3, 1); R(12, 10, 1, 2); }                 // espada erguida
+  } else if (k === "bard") {
+    R(4, 2, 6, 2); R(3, 4, 1, 1); R(9, 1, 1, 1); R(10, 0, 2, 1); R(12, 1, 1, 1);   // boina com pena
+    R(13, 5, 1, 7); R(12, 5, 2, 1); R(10, 12, 4, 4); R(11, 13, 2, 1, bg);            // alaúde: braço, cravelha, caixa e boca
+  } else if (k === "monk") {
+    R(3, 4, 8, 1); R(5, 12, 4, 1, bg);                                                // faixa na cabeça e faixa na cintura
+    if (fr === 0) { R(0, 4, 3, 1); R(1, 5, 2, 1); R(1, 12, 3, 1); R(0, 13, 3, 1); }   // pontas esvoaçantes (animadas)
+    else if (fr === 1) { R(0, 5, 3, 1); R(1, 4, 2, 1); R(1, 13, 3, 1); R(0, 12, 3, 1); }
+    else { R(0, 4, 3, 1); R(1, 12, 3, 1); }
+    R(13, 0, 1, 4); R(12, 4, 1, 14); R(12, 1, 1, 1, bg); R(12, 16, 1, 1, bg);         // bastão longo (bo)
   } else {
     R(4, 2, 7, 3); R(3, 4, 2, 6);                                             // capuz
     R(11, 9, 1, 3); R(12, 10, 2, 1);                                          // adaga
@@ -744,6 +765,25 @@ function drawRun() {
   g.globalAlpha = s && s.ultOn === "rogue" ? (Math.floor(s.t * 10) % 2 ? 0.3 : 0.65) : 1;   // ladino furtivo pisca
   drawHero(g, k, R_HX, top, 3, fr, s && s.wave ? "slam" : "", FG, BG);
   g.globalAlpha = 1;
+  if (k === "bard") {                                                         // notas musicais flutuando perto do alaúde
+    g.fillStyle = FG;
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 0.9 + i / 3) % 1, nx = R_HX + 48 + ph * 30 + Math.sin(ph * 7 + i * 2) * 4, ny = top + 16 - ph * 38;
+      g.globalAlpha = 1 - ph; g.fillRect(nx, ny + 7, 5, 4); g.fillRect(nx + 4, ny, 1, 9); if (i % 2) g.fillRect(nx + 4, ny, 4, 2);
+    }
+    g.globalAlpha = 1;
+  }
+  if (s && s.ultOn === "bard") {                                              // ondas sonoras
+    g.strokeStyle = FG; g.lineWidth = 3;
+    for (let i = 0; i < 4; i++) { const r = (s.t * 220 + i * 70) % 280; g.globalAlpha = 0.8 * (1 - r / 280); g.beginPath(); g.arc(R_HX + 46, top + 36, r + 10, -0.9, 0.9); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  if (s) for (const q of s.gust) {                                            // rajada de vento do monge
+    const a = 1 - q.t / 0.35; g.globalAlpha = q.t / 0.35; g.strokeStyle = FG; g.fillStyle = FG; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(q.x, q.y + 3, 10 + a * 34, 3 + a * 6, 0, 0, 7); g.stroke();
+    g.fillRect(q.x - 12 - a * 40, q.y + 6, 20, 2); g.fillRect(q.x - 4 - a * 30, q.y + 11, 16, 2);
+    g.globalAlpha = 1;
+  }
   if (s && s.ultOn === "mage" && (s.ultT > 1 || Math.floor(s.t * 8) % 2)) {  // escudo arcano
     const hx = R_HX + 21, hy = top + 30;
     g.save(); g.fillStyle = FG; g.strokeStyle = FG; g.lineWidth = 2;
@@ -864,7 +904,7 @@ addEventListener("keydown", e => {
     if (e.repeat) { if (k === " " || k.startsWith("Arrow")) e.preventDefault(); return; }
     if (state !== "play") {
       if ((k === "Enter" || k === " ") && performance.now() - overAt > 450) { e.preventDefault(); start(); }
-      else if (["1", "2", "3"].includes(k)) pickCls(["mage", "warrior", "rogue"][k - 1]);
+      else if (["1", "2", "3", "4", "5"].includes(k)) pickCls(Object.keys(CLS)[k - 1]);
       return;
     }
     if (k === " " || k === "ArrowUp" || k === "w" || k === "W") { e.preventDefault(); act("jump"); }
@@ -935,7 +975,7 @@ $("ovgo").onclick = () => { if (state !== "play") start(); };
 
 cv.width = G === "snake" ? 480 : G === "pac" ? 456 : G === "run" ? R_W : 240; cv.height = G === "pac" ? 504 : G === "run" ? R_H : 480;
 $("hx").hidden = G !== "pac";
-$("ovh").textContent = G === "run" ? "Espaço ou ↑: pular · E, Shift ou clique: especial (barra cheia) · 1 2 3: classe\nNo celular: toque na tela pula e use o botão ★ Especial." : G === "pac" ? "Setas, WASD ou deslize o dedo. Coma todas as bolinhas e fuja dos fantasmas; as bolas grandes deixam você comê-los." : G === "snake" ? "Setas, WASD ou deslize o dedo na tela" : "← → mover · ↑ girar · ↓ descer · espaço: cair de vez\nNo celular: arraste pra mover, toque pra girar, puxe rápido pra baixo pra derrubar";
+$("ovh").textContent = G === "run" ? "Espaço ou ↑: pular · E, Shift ou clique: especial (barra cheia) · 1 a 5: classe\nNo celular: toque na tela pula e use o botão ★ Especial." : G === "pac" ? "Setas, WASD ou deslize o dedo. Coma todas as bolinhas e fuja dos fantasmas; as bolas grandes deixam você comê-los." : G === "snake" ? "Setas, WASD ou deslize o dedo na tela" : "← → mover · ↑ girar · ↓ descer · espaço: cair de vez\nNo celular: arraste pra mover, toque pra girar, puxe rápido pra baixo pra derrubar";
 $("ovh").style.whiteSpace = "pre-line";
 addEventListener("resize", fit); fit();
 initCls();
