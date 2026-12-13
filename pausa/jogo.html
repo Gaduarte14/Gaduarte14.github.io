@@ -52,7 +52,7 @@ canvas{background:#0e0c18;border:2px solid var(--line);border-radius:6px}
 #cls canvas{width:42px;height:54px;background:#f7f7f7;border:0;border-radius:4px}
 #cls b{font:700 14px Georgia,serif}
 #cls small{color:var(--mute);font-size:11px}
-#brbv{display:none;position:fixed;inset:0;z-index:5;background:#000;color:var(--ink);align-items:center;justify-content:center;text-align:center;padding:24px;font:700 clamp(30px,8vw,80px)/1.2 Georgia,serif}
+#brbv{display:none;position:fixed;inset:0;z-index:5;background:#000 center/cover no-repeat;color:#fff;align-items:center;justify-content:center;text-align:center;padding:24px;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 2px 14px #000,0 0 4px #000;font:700 clamp(30px,8vw,80px)/1.2 Georgia,serif}
 body.brb{background:#000}
 body.brb main,body.brb footer{display:none}
 body.brb #brbv{display:flex}
@@ -93,11 +93,19 @@ body.brb #exit{opacity:.4}
 const Q = new URLSearchParams(location.search);
 const G = ["tetris", "pac", "brb", "run"].includes(Q.get("g")) ? Q.get("g") : "snake";
 const $ = id => document.getElementById(id);
-const P = "com.gaduart.pausa/", KR = P + "r-", MID = P + "game";
+const P = "com.gaduart.pausa/", KR = P + "r-", MID = P + "game", KB = P + "brb";
 const NAMES = { snake: "Cobra", tetris: "Tetris", pac: "Come-Come", brb: "Já voltamos", run: "Corrida" };
 $("gname").textContent = NAMES[G];
 document.title = "Tavern Break · " + NAMES[G];
 if (G === "brb") document.body.classList.add("brb");   // tela preta "Já voltamos com o RPG"
+// texto e imagem de fundo da tela "Já voltamos" (editáveis pelo mestre, vêm da sala)
+function applyBrb(m) {
+  if (G !== "brb") return;
+  const c = (m && m[KB]) || {}, v = $("brbv");
+  v.textContent = typeof c.text === "string" && c.text.trim() ? c.text : "Já voltamos com o RPG";
+  const u = typeof c.img === "string" ? c.img.trim() : "";
+  v.style.backgroundImage = /^(https?:\/\/|data:image\/)/i.test(u) ? 'url("' + u.replace(/"/g, "%22") + '")' : "none";
+}
 
 //LOGIC-START
 // ---------- Cobra ----------
@@ -503,6 +511,7 @@ let bestV = loc(G);
 $("best").textContent = bestV;
 
 function readBoard(m) {
+  applyBrb(m);
   const b = {};
   for (const [k, v] of Object.entries(m || {})) if (k.startsWith(KR) && v && typeof v === "object") b[k.slice(KR.length)] = v;
   board = b;

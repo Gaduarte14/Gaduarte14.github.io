@@ -41,6 +41,13 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .rank ol{margin:0;padding:0 0 0 16px;font-size:12px}
 .rank li span{float:right;color:var(--gold)}
 .rank .none{font-size:12px;color:var(--mute)}
+.cfg{margin-top:10px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:9px;padding:10px}
+.cfg label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px}
+.cfg textarea,.cfg input{width:100%;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px;margin-bottom:8px}
+.cfg textarea{resize:vertical;min-height:54px}
+.cfg .row{display:flex;gap:8px}
+.cfg .row button{margin-top:0;padding:9px;font-size:13px}
+.cfg small{display:block;color:var(--mute);font-size:11px;margin-top:6px}
 .card.wide{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px}
 .card.wide .e{font-size:22px;display:inline}
 .card.wide b{display:inline;margin:0}
@@ -57,6 +64,14 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   <button class="card wide" id="c-brb" data-g="brb" aria-pressed="false"><span class="e">🎬</span><b>Já voltamos</b><small>Tela preta</small><span class="live">● no ar</span></button>
 </div>
 
+<div class="cfg" id="brbcfg" hidden>
+  <label for="btext">Texto da tela (aparece pros jogadores)</label>
+  <textarea id="btext" maxlength="200" placeholder="Já voltamos com o RPG"></textarea>
+  <label for="bimg">Imagem de fundo (link) — vazio = tela preta</label>
+  <input id="bimg" type="url" maxlength="500" placeholder="https://exemplo.com/imagem.jpg">
+  <div class="row"><button class="act pri" id="bsave">💾 Salvar</button><button class="act" id="bclear">⬛ Tela preta</button></div>
+  <small>Ao salvar, a tela atualiza na hora pra todo mundo. Use o link direto da imagem (termina em .jpg, .png, .webp…).</small>
+</div>
 <div id="gm" hidden>
   <button class="act pri" id="start">⏸ Pausar a mesa e começar</button>
   <button class="act" id="restart" hidden>🔄 Reiniciar para todos</button>
@@ -70,10 +85,10 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 <div class="rank" id="rank"></div>
 
 <script>
-const P = "com.gaduart.pausa/", KS = P + "state", KR = P + "r-", MID = P + "game";
+const P = "com.gaduart.pausa/", KS = P + "state", KR = P + "r-", MID = P + "game", KB = P + "brb";
 const $ = id => document.getElementById(id);
 const NAMES = { snake: "Cobra", tetris: "Tetris", pac: "Come-Come", brb: "Já voltamos", run: "Corrida" }, SCORED = ["snake", "tetris", "pac", "run"], GAMES = [...SCORED, "brb"];
-let OBR = null, role = null, myId = null, sel = "snake", st = { on: false }, board = {}, busy = false, ready = false, status = "Conectando…";
+let st0 = {}, OBR = null, role = null, myId = null, sel = "snake", st = { on: false }, board = {}, busy = false, ready = false, status = "Conectando…";
 try { const v = sessionStorage.getItem("tb-sel"); if (GAMES.includes(v)) sel = v; } catch {}
 
 function setNote(t) { $("note").textContent = t || ""; }
@@ -90,6 +105,7 @@ function render() {
     c.disabled = !gm || !OBR;
   }
   $("gm").hidden = !(gm && OBR);
+  $("brbcfg").hidden = !(gm && OBR && sel === "brb");
   $("start").hidden = on;
   $("start").textContent = sel === "brb" ? "⏸ Pausar a mesa e mostrar a tela preta" : "⏸ Pausar a mesa e começar " + NAMES[sel];
   $("restart").hidden = !on;
@@ -124,13 +140,28 @@ function renderRank() {
 }
 
 function onMeta(m) {
+  st0 = m || {};
   const s = m && m[KS];
   st = s && typeof s === "object" ? s : { on: false };
   const b = {};
   for (const [k, v] of Object.entries(m || {})) if (k.startsWith(KR) && v && typeof v === "object") b[k.slice(KR.length)] = v;
   board = b;
+  fillCfg();
   render();
 }
+function fillCfg(force) {
+  const c = (st0 && st0[KB]) || {};
+  if (force || document.activeElement !== $("btext")) $("btext").value = c.text || "";
+  if (force || document.activeElement !== $("bimg")) $("bimg").value = c.img || "";
+}
+async function saveBrb(img) {
+  const text = $("btext").value.trim().slice(0, 200), url = (img === undefined ? $("bimg").value : img).trim();
+  if (url && !/^https?:\/\//i.test(url)) { setNote("O link da imagem precisa começar com http:// ou https://"); return; }
+  try { await OBR.room.setMetadata({ [KB]: { text, img: url } }); $("bimg").value = url; setNote("Salvo! Já está valendo pra todos."); }
+  catch { setNote("Não consegui salvar. Tenta de novo."); }
+}
+$("bsave").onclick = () => saveBrb();
+$("bclear").onclick = () => { $("bimg").value = ""; saveBrb(""); };
 
 async function setState(next) {
   if (busy) return; busy = true;
