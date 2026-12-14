@@ -72,7 +72,14 @@ let state = defaults(), players = [], selfMeta = {}, compact = false, isGM = fal
 let eng = null; import(ENGINE).then(m => eng = m).catch(() => {});
 
 function flash(t) { msg = t; render(); clearTimeout(ft); ft = setTimeout(() => { msg = ""; render(); }, 5000); }
+// Adota o estado da sala se ele for mais novo que o local (outra aba ou outro Mestre mexeu)
+function adopt(s) {
+  if (!s || !((s.rev || 0) > (state.rev || 0))) return false;
+  state = { ...defaults(), ...s };
+  return true;
+}
 async function save() {
+  state.rev = Math.max(Date.now(), (state.rev || 0) + 1);
   try { await OBR.room.setMetadata({ [SKEY]: state }); }
   catch (e) { flash("Não consegui salvar: " + e.message); }
 }
@@ -148,8 +155,10 @@ function updateLamp(targetId, force = false) {
   lampChain = lampChain.then(() => _updateLamp(targetId, force)).catch(() => {});
   return lampChain;
 }
-async function _updateLamp(targetId, force = false) {
+async function _updateLamp(_pedido, force = false) {
   if (!isGM || !buildShape || !(await OBR.scene.isReady())) return;
+  // usa sempre a vez atual, nunca um valor antigo que ficou na fila
+  const targetId = state.turnId;
   const old = await OBR.scene.items.getItems(i => Boolean(i.metadata?.[LAMP_KEY]));
   if (!state.active || !state.started || !targetId) {
     if (old.length) await OBR.scene.items.deleteItems(old.map(i => i.id));
@@ -253,8 +262,9 @@ async function _updateLamp(targetId, force = false) {
     builders.push(rays);
   }
 
-  const items = builders.map(bld => {
-    bld.attachedTo(targetId)
+  const items = builders.map((bld, n) => {
+    bld.id(`${LAMP_KEY}/${targetId}/${n}`) // ID fixo: nunca duplica a lâmpada
+       .attachedTo(targetId)
        .locked(true)
        .disableHit(true)
        .visible(vis)
@@ -332,7 +342,7 @@ async function start() {
   catch (e) { flash("Abra uma cena primeiro."); return; }
   if (!items.length) { flash("Nenhum token nas camadas Personagem/Montaria."); return; }
   const entries = items.slice(0, MAX).map(i => { const b = tokenName(i); return { id: i.id, base: b, name: b, init: null, rt: 0 }; });
-  state = { ...defaults(), active: true, since: state.since, entries };
+  state = { ...defaults(), rev: state.rev, active: true, since: state.since, entries };
   renumber();
   applyRolls();
   await updateLamp(null);
@@ -340,7 +350,7 @@ async function start() {
   if (items.length > MAX) flash(`Só os primeiros ${MAX} tokens entraram.`);
 }
 async function end() {
-  state = { ...defaults(), since: Date.now() };
+  state = { ...defaults(), rev: state.rev, since: Date.now() };
   lastTurnKey = null;
   await updateLamp(null);
   await save(); render();
@@ -528,6 +538,7 @@ let poolSig = "", lastRemote = "";
 async function poll() {
   try {
     if (isGM) {
+      if (adopt((await OBR.room.getMetadata())[SKEY])) { render(); updateLamp(state.turnId); }
       players = await OBR.party.getPlayers();
       selfMeta = await OBR.player.getMetadata();
       const sig = JSON.stringify(rollsPool());
@@ -572,12 +583,14 @@ OBR.onReady(async () => {
     OBR.room.onMetadataChange(m => {
       if (m[SKEY]) {
         const j = JSON.stringify(m[SKEY]);
-        if (!isGM && j !== lastRemote) {
+        if (isGM) {
+          if (adopt(m[SKEY])) { render(); updateLamp(state.turnId); }
+        } else if (j !== lastRemote) {
           lastRemote = j;
           state = { ...defaults(), ...m[SKEY] };
           render();
         }
-        checkTurnFocus(m[SKEY]);
+        checkTurnFocus(state);
       }
     });
   } catch (e) {}
