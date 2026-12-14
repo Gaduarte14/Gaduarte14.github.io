@@ -3,15 +3,22 @@
 </head><body>
 <div id="players" style="position:fixed;left:-9999px;width:1px;height:1px;overflow:hidden"></div>
 <script type="module">
-let OBR;
-for (const u of ["https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm", "https://esm.sh/@owlbear-rodeo/sdk@3"]) {
-  try { OBR = (await import(u)).default; break; } catch (e) {}
-}
 const NS = "com.gaduart.mesa-de-som";
 const players = {};
-let ytReady = false, meta = null;
+let ytReady = false, meta = null, role = null, connected = false;
 
-// Volume geral: escolha de cada pessoa, só neste dispositivo (0-100%).
+// ---------- conexão com o Owlbear (dois endereços e recarga se travar) ----------
+const tries = (() => { try { return +sessionStorage.getItem("bh-bg-tries") || 0; } catch { return 0; } })();
+const dog = setTimeout(() => {
+  if (connected) return;
+  if (tries < 3) { try { sessionStorage.setItem("bh-bg-tries", tries + 1); } catch {} location.reload(); }
+}, 15000);
+let OBR;
+for (const u of ["https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm", "https://esm.sh/@owlbear-rodeo/sdk@3"]) {
+  try { OBR = await Promise.race([import(u).then(m => m.default), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 6000))]); break; } catch (e) {}
+}
+
+// ---------- volume geral: escolha de cada pessoa, só neste dispositivo (0-100%) ----------
 let master = 100;
 try { const v = localStorage.getItem("bh-master"); if (v !== null) master = Math.min(100, Math.max(0, +v || 0)); } catch (e) {}
 const eff = v => Math.round((v || 0) * master / 100);
@@ -27,16 +34,32 @@ const s = document.createElement("script");
 s.src = "https://www.youtube.com/iframe_api";
 document.head.appendChild(s);
 
-OBR.onReady(async () => {
-  // A biblioteca nasce vazia toda vez que o mestre recarrega a página.
-  if ((await OBR.player.getRole()) === "GM") {
-    await OBR.room.setMetadata({ [NS + "/lib"]: { folders: [] }, [NS + "/state"]: { playing: {} } });
-  }
-  meta = await OBR.room.getMetadata();
-  sync();
-  OBR.room.onMetadataChange(m => { meta = m; sync(); });
-});
+// A biblioteca recomeça vazia numa sessão nova, mas NÃO a cada recarga do fundo: se o mestre esteve aqui nas últimas
+// horas (celular que recarrega a aba, queda de conexão...), a música e a biblioteca continuam como estavam.
+const SESSION_MS = 6 * 60 * 60 * 1000, LS_SEEN = "bh-gm-seen";
+async function startGm() {
+  let last = 0; try { last = +localStorage.getItem(LS_SEEN) || 0; } catch {}
+  if (Date.now() - last > SESSION_MS) await OBR.room.setMetadata({ [NS + "/lib"]: { folders: [] }, [NS + "/state"]: { playing: {} } });
+  const beat = () => { try { localStorage.setItem(LS_SEEN, String(Date.now())); } catch {} };
+  beat(); setInterval(beat, 30000);
+}
 
+async function boot(attempt = 1) {
+  try {
+    role = await OBR.player.getRole();
+    if (role === "GM") await startGm();
+    meta = await OBR.room.getMetadata();
+    OBR.room.onMetadataChange(m => { meta = m; sync(); });
+    connected = true; clearTimeout(dog);
+    try { sessionStorage.removeItem("bh-bg-tries"); } catch {}
+    sync();
+  } catch (e) {
+    if (attempt < 4) setTimeout(() => boot(attempt + 1), 3000 * attempt);
+  }
+}
+if (OBR) OBR.onReady(() => boot());
+
+// ---------- sincroniza o que está tocando com o estado da sala ----------
 function sync() {
   if (!ytReady || !meta) return;
   const lib = meta[NS + "/lib"] || { folders: [] };
@@ -45,16 +68,12 @@ function sync() {
   lib.folders.forEach(f => f.tracks.forEach(t => tracks[t.id] = t));
 
   for (const id in players) {
-    if (!playing[id] || !tracks[id] || players[id].vid !== tracks[id].vid) {
-      try { players[id].p.destroy(); } catch (e) {}
-      players[id].el.remove();
-      delete players[id];
-    }
+    if (!playing[id] || !tracks[id] || players[id].vid !== tracks[id].vid) kill(id);
   }
   for (const id in playing) {
     const t = tracks[id];
     if (!t) continue;
-    if (!players[id]) create(id, t);
+    if (!players[id]) create(id, t, 0, 0);
     else {
       players[id].loop = t.loop;
       players[id].vol = t.vol;
@@ -62,19 +81,65 @@ function sync() {
     }
   }
 }
-
-function create(id, t) {
+function kill(id) {
+  const e = players[id]; if (!e) return;
+  try { e.p.destroy(); } catch (er) {}
+  e.el.remove();
+  delete players[id];
+}
+function create(id, t, startAt, rebuilds) {
   const el = document.createElement("div");
   document.getElementById("players").appendChild(el);
-  const entry = { vid: t.vid, loop: t.loop, vol: t.vol, el, p: null };
+  const entry = { vid: t.vid, loop: t.loop, vol: t.vol, el, p: null, born: Date.now(), badSince: 0, lastT: startAt || 0, rebuilds: rebuilds || 0, dead: false };
   players[id] = entry;
+  const vars = { autoplay: 1, controls: 0, playsinline: 1 };
+  if (startAt > 1) vars.start = Math.floor(startAt);
   entry.p = new YT.Player(el, {
-    width: "1", height: "1", videoId: t.vid,
-    playerVars: { autoplay: 1, controls: 0, playsinline: 1 },
+    width: "1", height: "1", videoId: t.vid, playerVars: vars,
     events: {
       onReady: e => { e.target.setVolume(eff(entry.vol)); e.target.playVideo(); },
-      onStateChange: e => { if (e.data === 0 && entry.loop) e.target.playVideo(); }
+      onStateChange: e => { if (e.data === 0 && entry.loop) { try { e.target.seekTo(0, true); e.target.playVideo(); } catch (er) {} } },
+      onError: e => {
+        // 100/101/150: vídeo removido, privado ou sem permissão pra tocar fora do YouTube: não adianta tentar de novo.
+        if ([100, 101, 150].includes(e.data)) {
+          entry.dead = true;
+          if (role === "GM") { try { OBR.notification.show("⚠ Uma faixa não pode ser tocada: o YouTube não permite este vídeo aqui.", "WARNING"); } catch (er) {} }
+        }
+      }
     }
   });
 }
+// Recria a faixa de onde ela parou (em vez de voltar pro começo).
+function rebuild(id) {
+  const e = players[id]; if (!e || e.rebuilds >= 4) return;
+  const t = { vid: e.vid, loop: e.loop, vol: e.vol }, at = e.lastT, n = e.rebuilds + 1;
+  kill(id);
+  create(id, t, at, n);
+}
+
+// ---------- vigia: se uma faixa parar sozinha (rede, pausa do navegador, ligação no celular...), volta a tocar ----------
+function supervise() {
+  const now = Date.now();
+  for (const id in players) {
+    const e = players[id];
+    if (e.dead || now - e.born < 12000) continue;
+    let st; try { st = e.p.getPlayerState(); } catch { continue; }
+    if (st === 1) {                                   // tocando
+      e.badSince = 0;
+      try { e.lastT = e.p.getCurrentTime() || e.lastT; } catch {}
+      continue;
+    }
+    if (st === 0) {                                   // terminou
+      if (e.loop) { try { e.p.seekTo(0, true); e.p.playVideo(); } catch {} }
+      continue;                                       // sem repetir: acabou de verdade
+    }
+    if (!e.badSince) e.badSince = now;
+    if (st === 3) { if (now - e.badSince > 25000) { e.badSince = 0; rebuild(id); } continue; }   // travada carregando
+    try { e.p.playVideo(); } catch {}                 // pausada (2), não iniciada (-1) ou na fila (5)
+    if (now - e.badSince > 20000) { e.badSince = 0; rebuild(id); }
+  }
+}
+setInterval(supervise, 4000);
+for (const ev of ["visibilitychange", "pageshow", "online", "focus"]) addEventListener(ev, () => { try { supervise(); } catch {} });
+window.__bh = { supervise, players };   // só pra diagnóstico
 </script></body></html>
