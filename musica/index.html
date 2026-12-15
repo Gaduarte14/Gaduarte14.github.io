@@ -13,7 +13,10 @@ main{padding:12px;display:grid;gap:10px}h2{font-size:16px}h3{font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.folder{cursor:pointer;overflow-wrap:anywhere}.folder.on{border-color:#A78BFA}
 .icons{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-height:180px;overflow:auto}.icons small{grid-column:1/-1}
 dialog{background:#181B25;color:inherit;border:1px solid #ffffff1a;border-radius:12px;width:94%;max-width:380px;padding:14px}dialog form{display:grid;gap:9px}dialog::backdrop{background:#000a}textarea{background:#222634;color:inherit;height:110px}
-#players{display:flex;gap:8px;overflow-x:auto;padding:0 12px 12px}.pl{flex:0 0 200px;height:200px}.pl iframe{width:200px;height:200px;border:0;border-radius:10px}
+#players{position:fixed;left:0;top:0;width:200px;height:200px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1}.pl{position:absolute;inset:0}.pl iframe{width:200px;height:200px;border:0}
+.hero{text-align:center;justify-items:center;padding:22px 12px;background:linear-gradient(#2B2650,#1C1F2B)}.orb{width:88px;height:88px;border-radius:50%;background:#7C69EF33;display:grid;place-items:center}.orb svg{width:40px;height:40px}
+.eq{display:flex;gap:4px;height:28px;align-items:flex-end}.eq i{width:5px;height:6px;border-radius:3px;background:#A78BFA}.eq.go i{animation:eq .9s ease-in-out infinite alternate}.eq i:nth-child(2n){animation-delay:-.5s}.eq i:nth-child(3n){animation-delay:-.2s}@keyframes eq{to{height:28px}}
+.big{font-size:42px;font-weight:700;text-align:center;color:#A78BFA}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(prefers-reduced-motion:reduce){.eq.go i{animation:none;height:18px}}
 body.min nav,body.min main{display:none}.err{color:#FCA5A5}
 </style></head><body>
 <header><span class="logo" id="logo"></span><div class="g"><h2>SOUNDMANCER</h2><small>RPG AUDIO STATION</small></div>
@@ -28,7 +31,7 @@ const pas=n=>String(n).split("-").map(w=>w[0]?.toUpperCase()+w.slice(1)).join(""
 const ic=n=>{const L=window.lucide,p=pas(n||"music");return L.createElement(L[p]||L.icons[p]||L.Music).outerHTML};
 const uid=()=>Math.random().toString(36).slice(2,10),pct=(v,d=100)=>Number.isFinite(+v)&&v!==""&&v!=null?Math.min(100,Math.max(0,+v)):d;
 const CATS={Natureza:"trees tree-pine leaf cloud-rain waves flame snowflake moon sun wind",Combate:"swords shield target sword skull droplet zap crown",Fantasia:"wand-2 sparkles scroll book-open flask-conical castle gem eye",Lugares:"compass map building-2 tent mountain flame-kindling anchor door-open",Terror:"ghost skull bug moon-star alert-triangle hourglass link cloud-fog",Música:"music music-2 headphones radio audio-waveform disc bell drum"};
-let lib={folders:[],tracks:[]},live={t:{},master:100,muted:false},gm=true,tab="lib",sel=null,q="",fav=false,mine=100,min=false,blocked=false;
+let lib={folders:[],tracks:[]},live={t:{},master:100,muted:false},gm=true,tab="lib",sel=null,q="",fav=false,mine=100,min=false,blocked=false,joined=false,last=100;
 const P={};
 try{lib=JSON.parse(localStorage.getItem(LS))||lib}catch{}
 try{mine=pct(localStorage.getItem("soundmancer.vol"))}catch{}
@@ -80,9 +83,15 @@ function mixer(){const a=Object.entries(live.t);return head("Mixer de áudio",`<
 `<h3>Volume geral da sessão</h3><h2 id="vm">${live.master}%</h2>${range("master",live.master)}<div class="row"><small class="g">Controles exclusivos do mestre</small><button class="i" data-a="mute">${ic("volume-x")} ${live.muted?"Reativar som":"Silenciar tudo"}</button></div>`}
 function session(){const a=Object.entries(live.t),[id,s]=a.find(x=>x[1].playing)||a[0]||[];return`<div class="card">${head("Áudio da sessão",`<span class="badge blue">Pessoal</span>`)}<small>Controle pessoal do jogador</small><div class="row">${ic("volume-2")}${range("mine",mine)}<b id="vp">${mine}%</b></div></div>
 <div class="card"><div class="row">${s?`${ic(s.icon)}<div class="g"><b>${esc(s.name)}</b><br><small>${s.playing?"Reproduzindo":"Pausada"} • Loop ${s.loop?"ativado":"desativado"}</small></div>${gm?btn("prev",id,"skip-back","Anterior")+btn("play",id,s.playing?"pause":"play","Play/Pause")+btn("next",id,"skip-forward","Próxima"):""}`:"Nenhuma faixa tocando"}</div></div>`}
+function bar(){const a=Object.values(live.t);if(!gm||!a.length)return"";const on=a.some(s=>s.playing);return`<div class="two"><button data-a="all">${ic(on?"pause":"play")} ${on?"Pausar tudo":"Retomar tudo"}</button><button data-a="stopall">${ic("square")} Parar tudo</button></div>`}
+function player(){const a=Object.values(live.t),on=a.filter(s=>s.playing),s=on[0]||a[0];
+return(joined?"":`<button class="p" data-a="unlock">${ic("headphones")} Entrar no áudio da mesa</button>`)+
+`<div class="card hero"><div class="orb">${ic(s?.icon||"moon-star")}</div><h2>${s?esc(s.name):"A mesa está em silêncio"}</h2><small>${on.length?"Tocando agora":s?"O mestre pausou a música":"Aguardando o mestre começar"}</small><div class="eq ${on.length&&joined&&mine?"go":""}">${"<i></i>".repeat(9)}</div></div>`+
+(on.length>1?`<div class="card"><small>Também na cena</small>${on.slice(1).map(x=>`<div class="row">${ic(x.icon)}<span>${esc(x.name)}</span></div>`).join("")}</div>`:"")+
+`<div class="card">${head("Seu volume",`<span class="badge blue">Pessoal</span>`)}<div class="big" id="vp">${mine}%</div>${range("mine",mine)}<button data-a="mymute">${ic(mine?"volume-x":"volume-2")} ${mine?"Silenciar para mim":"Voltar a ouvir"}</button><small>Só muda o que você ouve. A música é controlada pelo mestre.</small></div>`}
 function render(){if(!gm)tab="ses";$("#bset").hidden=!gm;
  $("#nav").hidden=!gm;$("#nav").innerHTML=[["lib","library","Biblioteca"],["mix","sliders-horizontal","Mixer"],["ses","users","Sessão"]].map(([k,i,n])=>`<button class="${tab===k?"on":""}" data-a="tab" data-id="${k}">${ic(i)}${n}</button>`).join("");
- $("#main").innerHTML=(blocked?`<button class="p" data-a="unlock">${ic("volume-2")} Ativar áudio da sessão</button>`:"")+(tab==="lib"?library():tab==="mix"?mixer():session())}
+ $("#main").innerHTML=!gm?(blocked&&joined?`<button class="p" data-a="unlock">${ic("volume-2")} Ativar áudio da sessão</button>`:"")+player():bar()+(blocked?`<button class="p" data-a="unlock">${ic("volume-2")} Ativar áudio da sessão</button>`:"")+(tab==="lib"?library():tab==="mix"?mixer():session())}
 
 /* Janelas */
 const D=$("#dlg");
@@ -112,10 +121,13 @@ function settings(){const json=JSON.stringify({app:"Soundmancer",schemaVersion:2
  {label:"Importar",run:()=>{try{load($("#js").value)}catch{return"JSON inválido."}}})}
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const{a,id}=b.dataset;
- if(a==="min"){min=!min;document.body.classList.toggle("min",min);if(OBR.isAvailable)OBR.action.setHeight(min?290:650)}
+ if(a==="min"){min=!min;document.body.classList.toggle("min",min);if(OBR.isAvailable)OBR.action.setHeight(min?64:650)}
  else if(a==="close"){if(OBR.isAvailable)OBR.action.close()}
- else if(a==="unlock"){blocked=false;for(const i in P)if(P[i].ready&&live.t[i]?.playing){P[i].key=null;control(i,live.t[i])}setVol();render()}
+ else if(a==="mymute"){if(mine){last=mine;mine=0}else mine=last||100;try{localStorage.setItem("soundmancer.vol",mine)}catch{}setVol();render()}
+ else if(a==="unlock"){joined=true;blocked=false;for(const i in P)if(P[i].ready&&live.t[i]?.playing){P[i].key=null;control(i,live.t[i])}setVol();render()}
  else if(!gm){return}
+ else if(a==="all"){const on=Object.values(live.t).some(s=>s.playing);for(const s of Object.values(live.t)){s.pos=now(s);s.playing=!on;s.at=Date.now()}commit()}
+ else if(a==="stopall"){live.t={};blocked=false;commit()}
  else if(a==="tab"){tab=id;render()}else if(a==="sel"){sel=id;q="";render()}else if(a==="fav"){fav=!fav;render()}
  else if(a==="folder")folderForm(id);else if(a==="track")trackForm(id);else if(a==="settings")settings();else if(a==="cancel")D.close();
  else if(a==="play")toggle(id);else if(a==="stop"){delete live.t[id];commit()}
