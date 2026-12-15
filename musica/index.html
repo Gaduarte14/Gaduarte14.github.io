@@ -1,0 +1,141 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Soundmancer</title>
+<style>
+*{box-sizing:border-box;margin:0}body{background:#12141C;color:#F8FAFC;font:14px Inter,system-ui,sans-serif}
+header,.row{display:flex;align-items:center;gap:8px}header{padding:12px;background:#191C27}.g{flex:1;min-width:0}small,.m{color:#94A3B8;font-size:12px}
+.logo{background:#7C69EF;border-radius:10px;padding:8px;display:flex}.logo svg{color:#fff}svg{width:18px;height:18px;color:#A78BFA;flex:none}
+button,input,select{font:inherit;color:inherit;background:#222634;border:1px solid #ffffff0f;border-radius:10px;padding:8px}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px}.p{background:#7C69EF}.p svg{color:#fff}.i{background:none;border:0;padding:5px}.on{background:#7C69EF55}
+:focus-visible{outline:2px solid #A78BFA}input[type=range]{width:100%;accent-color:#7C69EF;padding:0}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;background:#191C27}nav button{flex-direction:column;background:none;border:0}nav .on{background:#2D3243}
+main{padding:12px;display:grid;gap:10px}h2{font-size:16px}h3{font-size:14px}
+.badge{color:#10B981;background:#10B98126;border-radius:99px;padding:3px 10px;font-size:12px}.blue{color:#60A5FA;background:#3B82F626}
+.card{background:#1C1F2B;border:1px solid #ffffff0f;border-radius:12px;padding:10px;display:grid;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.folder{cursor:pointer;overflow-wrap:anywhere}.folder.on{border-color:#A78BFA}
+.icons{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-height:180px;overflow:auto}.icons small{grid-column:1/-1}
+dialog{background:#181B25;color:inherit;border:1px solid #ffffff1a;border-radius:12px;width:94%;max-width:380px;padding:14px}dialog form{display:grid;gap:9px}dialog::backdrop{background:#000a}textarea{background:#222634;color:inherit;height:110px}
+#players{display:flex;gap:8px;overflow-x:auto;padding:0 12px 12px}.pl{flex:0 0 200px;height:200px}.pl iframe{width:200px;height:200px;border:0;border-radius:10px}
+body.min nav,body.min main{display:none}.err{color:#FCA5A5}
+</style></head><body>
+<header><span class="logo" id="logo"></span><div class="g"><h2>SOUNDMANCER</h2><small>RPG AUDIO STATION</small></div>
+<button class="i" data-a="settings" id="bset" title="Configurações"></button><button class="i" data-a="min" id="bmin" title="Expandir/Minimizar"></button><button class="i" data-a="close" id="bx" title="Fechar (o áudio pode parar)"></button></header>
+<nav id="nav"></nav><main id="main"></main><div id="players"></div><dialog id="dlg"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script type="module">
+import OBR from "https://esm.sh/@owlbear-rodeo/sdk@3.1.0";
+const $=s=>document.querySelector(s),KEY="com.soundmancer/live",LS="soundmancer.lib";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const pas=n=>String(n).split("-").map(w=>w[0]?.toUpperCase()+w.slice(1)).join("");
+const ic=n=>{const L=window.lucide,p=pas(n||"music");return L.createElement(L[p]||L.icons[p]||L.Music).outerHTML};
+const uid=()=>Math.random().toString(36).slice(2,10),pct=(v,d=100)=>Number.isFinite(+v)&&v!==""&&v!=null?Math.min(100,Math.max(0,+v)):d;
+const CATS={Natureza:"trees tree-pine leaf cloud-rain waves flame snowflake moon sun wind",Combate:"swords shield target sword skull droplet zap crown",Fantasia:"wand-2 sparkles scroll book-open flask-conical castle gem eye",Lugares:"compass map building-2 tent mountain flame-kindling anchor door-open",Terror:"ghost skull bug moon-star alert-triangle hourglass link cloud-fog",Música:"music music-2 headphones radio audio-waveform disc bell drum"};
+let lib={folders:[],tracks:[]},live={t:{},master:100,muted:false},gm=true,tab="lib",sel=null,q="",fav=false,mine=100,min=false,blocked=false;
+const P={};
+try{lib=JSON.parse(localStorage.getItem(LS))||lib}catch{}
+try{mine=pct(localStorage.getItem("soundmancer.vol"))}catch{}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(lib))}catch{alert("Não foi possível salvar. Exporte o JSON.")}};
+let timer;const push=()=>{if(!gm||!OBR.isAvailable)return;clearTimeout(timer);timer=setTimeout(()=>OBR.room.setMetadata({[KEY]:live}).catch(()=>OBR.notification.show("Falha ao sincronizar (sala sem espaço?)","ERROR")),200)};
+
+/* YouTube */
+const yt=new Promise(r=>{window.onYouTubeIframeAPIReady=r;const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.append(s)});
+function parse(u){try{const x=new URL(u.trim()),h=x.hostname.replace(/^(www|m|music)\./,"");let id=h==="youtu.be"?x.pathname.slice(1):h==="youtube.com"?(x.searchParams.get("v")||x.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1]):null;if(!/^[\w-]{11}$/.test(id||""))return null;
+const t=x.searchParams.get("t")||x.searchParams.get("start")||"";const m=t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);return{id,start:m?(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0):0}}catch{return null}}
+const vol=s=>live.muted?0:Math.round(s.vol*live.master/100*mine/100);
+const now=s=>s.playing?s.pos+(Date.now()-s.at)/1000:s.pos;
+function setVol(){for(const id in P)if(P[id].ready&&live.t[id])P[id].y.setVolume(vol(live.t[id]))}
+function apply(){
+ for(const id in P)if(!live.t[id]){P[id].y?.destroy();P[id].box.remove();delete P[id]}
+ for(const id in live.t){const s=live.t[id];if(!P[id])make(id,s);else if(P[id].ready)control(id,s)}
+ setVol()}
+async function make(id,s){
+ const box=document.createElement("div");box.className="pl";box.append(document.createElement("div"));$("#players").append(box);const o=P[id]={box};
+ await yt;if(P[id]!==o)return;
+ o.y=new YT.Player(box.firstChild,{width:200,height:200,videoId:s.vid,playerVars:{playsinline:1,start:s.start},events:{
+  onReady:()=>{o.ready=true;if(live.t[id]){control(id,live.t[id]);setVol()}},
+  onStateChange:e=>{const c=live.t[id];if(!c)return;if(e.data===YT.PlayerState.PLAYING){o.dur=o.y.getDuration()}
+   if(e.data===YT.PlayerState.ENDED){if(c.loop){o.y.seekTo(c.start,true);o.y.playVideo()}if(gm){c.pos=c.start;c.at=Date.now();c.playing=c.loop;push();render()}}},
+  onAutoplayBlocked:()=>{blocked=true;render()},
+  onError:()=>{o.err="O YouTube não permite tocar este vídeo aqui.";render()}}})}
+function control(id,s){const o=P[id],key=s.at+":"+s.playing;if(o.key===key)return;o.key=key;
+ let t=now(s);if(o.dur&&s.loop&&t>o.dur)t=s.start+(t-s.start)%Math.max(1,o.dur-s.start);
+ o.y.seekTo(t,true);if(s.playing){o.y.playVideo();setTimeout(()=>{if(P[id]===o&&live.t[id]?.playing&&[-1,2,5].includes(o.y.getPlayerState())){blocked=true;render()}},4000)}else o.y.pauseVideo()}
+function commit(){apply();push();render()}
+function start(t){const p=parse(t.youtubeUrl);live.t[t.id]={vid:t.youtubeVideoId,name:t.name,icon:t.icon,vol:pct(t.defaultVolume),loop:!!t.loop,playing:true,start:p?.start||0,pos:p?.start||0,at:Date.now()};commit()}
+function toggle(id){const s=live.t[id];if(!s)return start(lib.tracks.find(t=>t.id===id));s.pos=now(s);s.playing=!s.playing;s.at=Date.now();commit()}
+
+/* Interface */
+const btn=(a,id,i,title,c="i")=>`<button class="${c}" data-a="${a}" data-id="${esc(id)}" title="${title}" aria-label="${title}">${ic(i)}</button>`;
+const range=(k,v,id="")=>`<input type="range" min="0" max="100" value="${v}" data-v="${k}" data-id="${esc(id)}" aria-label="Volume">`;
+const head=(t,b)=>`<div class="row"><h2 class="g">${t}</h2>${b}</div>`;
+const empty=t=>`<p class="m">${t}</p>`;
+function tracks(){return lib.tracks.filter(t=>(q?true:t.folderId===sel)&&(!fav||t.favorite)&&(t.name+" "+(t.tags||[]).join(" ")).toLowerCase().includes(q.toLowerCase()))}
+function list(){return tracks().map(t=>{const s=live.t[t.id];return`<div class="card"><div class="row">${ic(t.icon)}<div class="g"><b>${esc(t.name)}</b><br><small>${s?(s.playing?"Tocando":"Pausada"):"Parada"}</small></div>
+${btn("play",t.id,s?.playing?"pause":"play","Play/Pause")}${btn("loop",t.id,"repeat","Loop",(s?s.loop:t.loop)?"i on":"i")}${btn("track",t.id,"more-horizontal","Editar ou excluir")}</div></div>`}).join("")||empty(sel||q||fav?"Nenhuma faixa aqui. Toque em + Adicionar música.":"Crie uma pasta e adicione sua primeira música.")}
+function library(){const f=lib.folders.find(f=>f.id===sel);return head("Biblioteca musical",`<span class="badge">${lib.tracks.length} faixas</span>`)+
+`<div class="row">${ic("search")}<input class="g" id="q" placeholder="Buscar música..." value="${esc(q)}">${btn("fav","","filter","Só favoritas",fav?"i on":"i")}</div>`+
+head("Pastas",`<button class="p" data-a="folder">+ Criar pasta</button>`)+
+(lib.folders.length?`<div class="grid">${lib.folders.map(f=>`<div class="card folder ${f.id===sel?"on":""}" data-a="sel" data-id="${esc(f.id)}" tabindex="0"><div class="row"><span class="g">${ic(f.icon)}</span>${btn("folder",f.id,"pencil","Editar pasta")}</div><b>${esc(f.name)}</b><small>${lib.tracks.filter(t=>t.folderId===f.id).length} faixas</small></div>`).join("")}</div>`:empty("Nenhuma pasta criada."))+
+head("Músicas da pasta",`<small>${esc(f?.name||"")}</small>`)+`<div><button class="p" data-a="track">+ Adicionar música</button></div><div id="list" style="display:grid;gap:8px">${list()}</div>`}
+function mixer(){const a=Object.entries(live.t);return head("Mixer de áudio",`<span class="badge">${a.filter(([,s])=>s.playing).length} tocando</span>`)+
+(a.map(([id,s])=>`<div class="card"><div class="row">${ic(s.icon)}<b class="g">${esc(s.name)}</b><small id="v${esc(id)}">${s.vol}%</small>${btn("loop",id,"repeat","Loop",s.loop?"i on":"i")}${btn("play",id,s.playing?"pause":"play","Play/Pause")}${btn("stop",id,"x","Remover")}</div>${range("track",s.vol,id)}${P[id]?.err?`<small class="err">${P[id].err}</small>`:""}</div>`).join("")||empty("Nada no mixer. Toque uma música na Biblioteca."))+
+`<h3>Volume geral da sessão</h3><h2 id="vm">${live.master}%</h2>${range("master",live.master)}<div class="row"><small class="g">Controles exclusivos do mestre</small><button class="i" data-a="mute">${ic("volume-x")} ${live.muted?"Reativar som":"Silenciar tudo"}</button></div>`}
+function session(){const a=Object.entries(live.t),[id,s]=a.find(x=>x[1].playing)||a[0]||[];return`<div class="card">${head("Áudio da sessão",`<span class="badge blue">Pessoal</span>`)}<small>Controle pessoal do jogador</small><div class="row">${ic("volume-2")}${range("mine",mine)}<b id="vp">${mine}%</b></div></div>
+<div class="card"><div class="row">${s?`${ic(s.icon)}<div class="g"><b>${esc(s.name)}</b><br><small>${s.playing?"Reproduzindo":"Pausada"} • Loop ${s.loop?"ativado":"desativado"}</small></div>${gm?btn("prev",id,"skip-back","Anterior")+btn("play",id,s.playing?"pause":"play","Play/Pause")+btn("next",id,"skip-forward","Próxima"):""}`:"Nenhuma faixa tocando"}</div></div>`}
+function render(){if(!gm)tab="ses";$("#bset").hidden=!gm;
+ $("#nav").hidden=!gm;$("#nav").innerHTML=[["lib","library","Biblioteca"],["mix","sliders-horizontal","Mixer"],["ses","users","Sessão"]].map(([k,i,n])=>`<button class="${tab===k?"on":""}" data-a="tab" data-id="${k}">${ic(i)}${n}</button>`).join("");
+ $("#main").innerHTML=(blocked?`<button class="p" data-a="unlock">${ic("volume-2")} Ativar áudio da sessão</button>`:"")+(tab==="lib"?library():tab==="mix"?mixer():session())}
+
+/* Janelas */
+const D=$("#dlg");
+function modal(html,submit){D.innerHTML=`<form>${html}<small class="err" id="er"></small><div class="row"><button class="p g">${submit.label}</button><button type="button" data-a="cancel">Cancelar</button></div></form>`;
+ D.querySelector("form").onsubmit=e=>{e.preventDefault();const r=submit.run(new FormData(e.target));if(r)$("#er").textContent=r;else{D.close();save();commit()}};D.showModal()}
+let pick="music";
+const grid=(f="")=>f?Object.keys(lucide.icons).filter(n=>n.toLowerCase().includes(f.toLowerCase().replace(/[- ]/g,""))).slice(0,70).map(ib).join(""):Object.entries(CATS).map(([c,l])=>`<small>${c}</small>`+l.split(" ").map(ib).join("")).join("");
+const ib=n=>`<button type="button" data-a="icon" data-id="${n}" title="${n}" class="${pick===n?"on":""}">${ic(n)}</button>`;
+const picker=()=>`<input id="iq" placeholder="Buscar ícone (nome em inglês)"><div class="icons" id="ig">${grid()}</div>`;
+const del=(a,id)=>id?`<button type="button" class="err" data-a="${a}" data-id="${esc(id)}">Excluir</button>`:"";
+function folderForm(id){const f=lib.folders.find(x=>x.id===id);pick=f?.icon||"trees";
+ modal(`<h3>${f?"Editar":"Criar"} pasta</h3><input name="n" placeholder="Nome da pasta" required value="${esc(f?.name)}">${picker()}${del("delfolder",f?.id)}`,{label:f?"Salvar":"Criar pasta",run:d=>{const n=d.get("n").trim();if(!n)return"Dê um nome à pasta.";if(f)Object.assign(f,{name:n,icon:pick});else{sel=uid();lib.folders.push({id:sel,name:n,icon:pick,parentId:null})}}})}
+function trackForm(id){const t=lib.tracks.find(x=>x.id===id);if(!lib.folders.length)return folderForm();pick=t?.icon||"music";
+ modal(`<h3>${t?"Editar":"Adicionar"} música</h3><input name="n" placeholder="Nome da música" required value="${esc(t?.name)}"><input name="u" type="url" placeholder="Link do YouTube" required value="${esc(t?.youtubeUrl)}">
+<select name="f" aria-label="Pasta">${lib.folders.map(f=>`<option value="${esc(f.id)}" ${f.id===(t?.folderId||sel)?"selected":""}>${esc(f.name)}</option>`).join("")}</select>
+<label>Volume inicial (%) <input name="v" type="number" min="0" max="100" value="${t?.defaultVolume??70}"></label><label><input type="checkbox" name="s" ${t?.favorite?"checked":""}> Favorita</label>${picker()}${del("deltrack",t?.id)}`,
+ {label:t?"Salvar":"Adicionar música",run:d=>{const u=d.get("u").trim(),p=parse(u),n=d.get("n").trim();if(!n)return"Dê um nome à música.";if(!p)return"Link inválido. Use um link de vídeo do YouTube.";
+ const data={name:n,youtubeUrl:u,youtubeVideoId:p.id,folderId:d.get("f"),icon:pick,favorite:!!d.get("s"),defaultVolume:pct(d.get("v"),70)};
+ if(t){if(t.youtubeUrl!==u)delete live.t[t.id];Object.assign(t,data);if(live.t[t.id])Object.assign(live.t[t.id],{name:n,icon:pick})}else lib.tracks.push({id:uid(),loop:false,tags:[],...data});sel=data.folderId}})}
+function load(text){const j=JSON.parse(text);if(!Array.isArray(j.folders)||!Array.isArray(j.tracks))throw 0;
+ const folders=j.folders.map(f=>({id:String(f.id||uid()),name:String(f.name||"Pasta"),icon:f.icon||"music",parentId:f.parentId||null}));
+ const tr=j.tracks.map(t=>{const p=parse(t.youtubeUrl||t.url||"")||(/^[\w-]{11}$/.test(t.youtubeVideoId)?{id:t.youtubeVideoId}:null);if(!p)return null;return{id:String(t.id||uid()),name:String(t.name||t.title||"Faixa"),youtubeUrl:t.youtubeUrl||t.url||"https://youtu.be/"+p.id,youtubeVideoId:p.id,folderId:String(t.folderId||folders[0]?.id),icon:t.icon||"music",favorite:!!t.favorite,loop:!!t.loop,defaultVolume:pct(t.defaultVolume,70),tags:Array.isArray(t.tags)?t.tags.map(String):[]}}).filter(Boolean);
+ if(tr.some(t=>!folders.some(f=>f.id===t.folderId))){folders.push({id:"imp",name:"Importadas",icon:"music",parentId:null});tr.forEach(t=>{if(!folders.some(f=>f.id===t.folderId))t.folderId="imp"})}
+ lib={folders,tracks:tr};sel=folders[0]?.id;live.t={}}
+function settings(){const json=JSON.stringify({app:"Soundmancer",schemaVersion:2,...lib},null,1);
+ modal(`<h3>Backup da biblioteca</h3><button type="button" data-a="export">Baixar JSON</button><small>Ou copie o texto abaixo. Para importar, escolha um arquivo ou cole o JSON (substitui a biblioteca).</small><textarea id="js">${esc(json)}</textarea><input type="file" id="file" accept=".json,application/json">`,
+ {label:"Importar",run:()=>{try{load($("#js").value)}catch{return"JSON inválido."}}})}
+
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const{a,id}=b.dataset;
+ if(a==="min"){min=!min;document.body.classList.toggle("min",min);if(OBR.isAvailable)OBR.action.setHeight(min?290:650)}
+ else if(a==="close"){if(OBR.isAvailable)OBR.action.close()}
+ else if(a==="unlock"){blocked=false;for(const i in P)if(P[i].ready&&live.t[i]?.playing){P[i].key=null;control(i,live.t[i])}setVol();render()}
+ else if(!gm){return}
+ else if(a==="tab"){tab=id;render()}else if(a==="sel"){sel=id;q="";render()}else if(a==="fav"){fav=!fav;render()}
+ else if(a==="folder")folderForm(id);else if(a==="track")trackForm(id);else if(a==="settings")settings();else if(a==="cancel")D.close();
+ else if(a==="play")toggle(id);else if(a==="stop"){delete live.t[id];commit()}
+ else if(a==="loop"){const t=lib.tracks.find(t=>t.id===id),s=live.t[id],v=!(s?s.loop:t.loop);if(t)t.loop=v;if(s){s.pos=now(s);s.at=Date.now();s.loop=v;if(P[id])P[id].key=s.at+":"+s.playing}save();push();render()}
+ else if(a==="mute"){live.muted=!live.muted;commit()}
+ else if(a==="prev"||a==="next"){const t=lib.tracks.find(t=>t.id===id);if(!t)return;const l=lib.tracks.filter(x=>x.folderId===t.folderId),n=l[(l.indexOf(t)+(a==="next"?1:l.length-1))%l.length];delete live.t[id];start(n)}
+ else if(a==="icon"){pick=id;D.querySelectorAll("[data-a=icon]").forEach(x=>x.classList.toggle("on",x.dataset.id===id))}
+ else if(a==="delfolder"||a==="deltrack"){if(!b.dataset.sure){b.dataset.sure=1;b.textContent=a==="delfolder"?"Toque de novo: apaga a pasta e as músicas":"Toque de novo para excluir";return}
+  const gone=lib.tracks.filter(t=>a==="delfolder"?t.folderId===id:t.id===id);gone.forEach(t=>delete live.t[t.id]);lib.tracks=lib.tracks.filter(t=>!gone.includes(t));if(a==="delfolder"){lib.folders=lib.folders.filter(f=>f.id!==id);sel=null}D.close();save();commit()}
+ else if(a==="export"){const l=document.createElement("a");l.href=URL.createObjectURL(new Blob([$("#js").value],{type:"application/json"}));l.download="soundmancer.json";l.click()}});
+document.addEventListener("input",async e=>{const x=e.target,k=x.dataset.v,v=+x.value;
+ if(x.id==="q"){q=x.value;$("#list").innerHTML=list()}
+ else if(x.id==="iq")$("#ig").innerHTML=grid(x.value);
+ else if(x.id==="file"&&x.files[0])$("#js").value=await x.files[0].text();
+ else if(k==="mine"){mine=v;try{localStorage.setItem("soundmancer.vol",v)}catch{}$("#vp").textContent=v+"%";setVol()}
+ else if(k&&gm){if(k==="master"){live.master=v;$("#vm").textContent=v+"%"}else{live.t[x.dataset.id].vol=v;$("#v"+CSS.escape(x.dataset.id)).textContent=v+"%"}setVol();push()}});
+
+$("#logo").innerHTML=ic("audio-waveform");$("#bset").innerHTML=ic("settings");$("#bmin").innerHTML=ic("minimize-2");$("#bx").innerHTML=ic("x");
+sel=lib.folders[0]?.id||null;
+const receive=m=>{live=m[KEY]||{t:{},master:100,muted:false};apply();render()};
+if(OBR.isAvailable){gm=false;render();OBR.onReady(async()=>{gm=await OBR.player.getRole()==="GM";receive(await OBR.room.getMetadata());
+ OBR.room.onMetadataChange(m=>{if(!gm)receive(m)});OBR.player.onChange(p=>{if(gm!==(p.role==="GM")){gm=p.role==="GM";render()}})})}else render();
+</script></body></html>
