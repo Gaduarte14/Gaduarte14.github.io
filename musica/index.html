@@ -151,12 +151,12 @@ const dog=setTimeout(()=>{if(ready)return;
 if(inFrame){gm=false;render();net("● Conectando ao Owlbear…")}
 if(inFrame&&OBR.isAvailable){OBR.onReady(async()=>{
   try{
-   gm=await OBR.player.getRole()==="GM";
+   gm=await OBR.player.getRole()==="GM";if(gm)tab="lib";   // o mestre abre na Biblioteca
    receive(await OBR.room.getMetadata());
    ready=true;clearTimeout(dog);try{sessionStorage.removeItem("sm-tries")}catch{}net("");
    // sessão nova: música esquecida há muitas horas não volta a tocar sozinha
    const ts=Object.values(live.t);if(gm&&ts.length&&ts.every(x=>Date.now()-x.at>SESSION_MS)){live.t={};push()}
-   OBR.room.onMetadataChange(m=>{if(!gm)receive(m)});OBR.player.onChange(p=>{if(gm!==(p.role==="GM")){gm=p.role==="GM";render()}});
+   OBR.room.onMetadataChange(m=>{if(!gm)receive(m)});OBR.player.onChange(p=>{if(gm!==(p.role==="GM")){gm=p.role==="GM";if(gm)tab="lib";render()}});
    setVol();tell({t:"hello"});
   }catch(e){net("Erro ao iniciar: "+((e&&e.message)||e))}})}
 else if(!inFrame)render();
