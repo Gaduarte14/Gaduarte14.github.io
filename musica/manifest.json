@@ -1,6 +1,6 @@
 {
   "name": "Soundmancer",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "manifest_version": 1,
   "description": "RPG Audio Station com músicas do YouTube",
   "icon": "/musica/icon.svg",
@@ -12,6 +12,10 @@
     "height": 650
   },
   "permissions": [
-    { "name": "autoplay", "reason": "Tocar o áudio da sessão" }
-  ]
+    {
+      "name": "autoplay",
+      "reason": "Tocar o áudio da sessão"
+    }
+  ],
+  "background_url": "/musica/background.html"
 }

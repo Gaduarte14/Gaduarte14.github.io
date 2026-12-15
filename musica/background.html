@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Soundmancer - motor de áudio</title></head><body>
+<div id="players" style="position:fixed;left:0;top:0;width:200px;height:200px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1"></div>
+<script type="module">
+// Toca a música da sessão pra todo mundo, mesmo com o painel fechado. O painel só decide o que toca.
+const KEY = "com.soundmancer/live", SESSION_MS = 12 * 3600 * 1000;
+const pct = (v, d = 100) => Number.isFinite(+v) && v !== "" && v != null ? Math.min(100, Math.max(0, +v)) : d;
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("timeout")), ms))]);
+
+// ---------- conexão com o Owlbear (dois endereços e recarga se travar) ----------
+const tries = (() => { try { return +sessionStorage.getItem("sm-bg-tries") || 0; } catch { return 0; } })();
+let connected = false;
+const dog = setTimeout(() => {
+  if (connected) return;
+  if (tries < 3) { try { sessionStorage.setItem("sm-bg-tries", tries + 1); } catch {} location.reload(); }
+}, 15000);
+let OBR;
+for (const u of ["https://esm.sh/@owlbear-rodeo/sdk@3.1.0", "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm"]) {
+  try { OBR = (await withTimeout(import(u), 7000)).default; break; } catch {}
+}
+
+let live = { t: {}, master: 100, muted: false }, gm = false, mine = 100;
+const P = {};
+try { const v = localStorage.getItem("soundmancer.vol"); if (v !== null) mine = pct(v); } catch {}
+let bc = null; try { bc = new BroadcastChannel("soundmancer-bg"); } catch {}
+const tell = m => { try { bc && bc.postMessage(m); } catch {} };
+
+const vol = s => live.muted ? 0 : Math.round(s.vol * live.master / 100 * mine / 100);
+const now = s => s.playing ? s.pos + (Date.now() - s.at) / 1000 : s.pos;
+const fresh = s => !s.playing || Date.now() - s.at < SESSION_MS;     // música "tocando" há mais de 12 h é de uma sessão antiga
+function setVol() { for (const id in P) if (P[id].ready && live.t[id]) { try { P[id].y.setVolume(vol(live.t[id])); } catch {} } }
+
+if (bc) bc.onmessage = e => {
+  const m = e.data || {};
+  if (m.t === "vol") { if (m.mine !== undefined) mine = pct(m.mine); setVol(); }
+  else if (m.t === "unlock") { blockedNow = false; for (const id in P) { P[id].key = null; if (P[id].ready && live.t[id]) control(id, live.t[id]); } setVol(); }
+};
+addEventListener("storage", e => { if (e.key === "soundmancer.vol") { mine = pct(e.newValue); setVol(); } });
+
+// ---------- YouTube ----------
+const yt = new Promise(r => { window.onYouTubeIframeAPIReady = r; const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.append(s); });
+
+function apply() {
+  for (const id in P) {
+    const s = live.t[id];
+    if (!s || !fresh(s) || P[id].vid !== s.vid) kill(id);
+  }
+  for (const id in live.t) {
+    const s = live.t[id];
+    if (!fresh(s)) continue;
+    if (!P[id]) make(id, s); else if (P[id].ready) control(id, s);
+  }
+  setVol();
+}
+function kill(id) {
+  const o = P[id]; if (!o) return;
+  try { o.y && o.y.destroy(); } catch {}
+  o.box.remove(); delete P[id];
+}
+async function make(id, s, rebuilds = 0) {
+  const box = document.createElement("div"); box.style.cssText = "position:absolute;inset:0";
+  box.append(document.createElement("div")); document.getElementById("players").append(box);
+  const o = P[id] = { box, vid: s.vid, born: Date.now(), rebuilds, badSince: 0, dead: false, controlledAt: 0 };
+  await yt; if (P[id] !== o) return;
+  o.y = new YT.Player(box.firstChild, {
+    width: 200, height: 200, videoId: s.vid, playerVars: { playsinline: 1, start: s.start },
+    events: {
+      onReady: () => { o.ready = true; if (live.t[id]) { control(id, live.t[id]); setVol(); } },
+      onStateChange: e => {
+        const c = live.t[id]; if (!c) return;
+        if (e.data === YT.PlayerState.PLAYING) { o.dur = o.y.getDuration(); setBlocked(false); }
+        if (e.data === YT.PlayerState.ENDED) {
+          if (c.loop) { try { o.y.seekTo(c.start, true); o.y.playVideo(); } catch {} }
+          if (gm) tell({ t: "ended", id });     // o painel do mestre atualiza o relógio da faixa e avisa a sala
+        }
+      },
+      onAutoplayBlocked: () => setBlocked(true),
+      onError: e => {
+        if ([100, 101, 150].includes(e.data)) {          // removido, privado ou sem permissão pra tocar aqui
+          o.dead = true; tell({ t: "err", id, msg: "O YouTube não permite tocar este vídeo aqui." });
+          if (gm) { try { OBR.notification.show("⚠ Uma faixa não pode ser tocada: o YouTube não permite este vídeo aqui.", "WARNING"); } catch {} }
+        }
+      }
+    }
+  });
+}
+let blockedNow = false;
+function setBlocked(v) { if (blockedNow !== v) { blockedNow = v; tell({ t: "blocked", v }); } }
+function control(id, s) {
+  const o = P[id], key = s.at + ":" + s.playing; if (!o || o.key === key) return; o.key = key; o.controlledAt = Date.now();
+  let t = now(s); if (o.dur && s.loop && t > o.dur) t = s.start + (t - s.start) % Math.max(1, o.dur - s.start);
+  try {
+    o.y.seekTo(t, true);
+    if (s.playing) {
+      o.y.playVideo();
+      setTimeout(() => { if (P[id] === o && live.t[id]?.playing && [-1, 2, 5].includes(o.y.getPlayerState())) setBlocked(true); }, 4000);
+    } else o.y.pauseVideo();
+  } catch {}
+}
+
+// ---------- vigia: se uma faixa parar sozinha (rede, pausa do navegador, ligação no celular...), volta a tocar no ponto certo ----------
+function expected(s, o) {
+  let t = now(s); if (o.dur && s.loop && t > o.dur) t = s.start + (t - s.start) % Math.max(1, o.dur - s.start); return t;
+}
+function supervise() {
+  const t0 = Date.now();
+  for (const id in P) {
+    const o = P[id], s = live.t[id];
+    if (!o || !s || !o.ready || o.dead || !s.playing) { if (o) o.badSince = 0; continue; }
+    if (t0 - o.born < 12000 || t0 - o.controlledAt < 8000) continue;
+    let st; try { st = o.y.getPlayerState(); } catch { continue; }
+    if (st === 1) { o.badSince = 0; setBlocked(false); continue; }               // tocando
+    if (st === 0) { if (s.loop) { try { o.y.seekTo(s.start, true); o.y.playVideo(); } catch {} } continue; }   // terminou
+    if (!o.badSince) o.badSince = t0;
+    if (st === 3) { if (t0 - o.badSince > 25000 && o.rebuilds < 4) { const r = o.rebuilds + 1; kill(id); make(id, s, r); } continue; }   // carregando sem fim
+    try { o.y.seekTo(expected(s, o), true); o.y.playVideo(); } catch {}          // pausada (2), não iniciada (-1) ou na fila (5)
+    if (t0 - o.badSince > 20000) {
+      if (o.rebuilds < 4) { const r = o.rebuilds + 1; kill(id); make(id, s, r); } else setBlocked(true);
+    }
+  }
+}
+setInterval(supervise, 4000);
+for (const ev of ["visibilitychange", "pageshow", "online", "focus"]) addEventListener(ev, () => { try { supervise(); } catch {} });
+
+// ---------- estado da sala ----------
+const receive = m => { live = m[KEY] || { t: {}, master: 100, muted: false }; apply(); };
+async function boot(attempt = 1) {
+  try {
+    gm = (await OBR.player.getRole()) === "GM";
+    receive(await OBR.room.getMetadata());
+    OBR.room.onMetadataChange(receive);
+    OBR.player.onChange(p => { gm = p.role === "GM"; });
+    connected = true; clearTimeout(dog);
+    try { sessionStorage.removeItem("sm-bg-tries"); } catch {}
+  } catch (e) { if (attempt < 4) setTimeout(() => boot(attempt + 1), 3000 * attempt); }
+}
+if (OBR) OBR.onReady(() => boot());
+window.__sm = { supervise, P };   // só pra diagnóstico
+</script></body></html>
