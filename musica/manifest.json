@@ -1,4 +1,17 @@
-{"name":"Soundmancer","version":"2.0.0","manifest_version":1,"description":"RPG Audio Station com músicas do YouTube",
-"icon":"icon.svg",
-"action":{"title":"Soundmancer","icon":"icon.svg","popover":"index.html","width":400,"height":650},
-"permissions":[{"name":"autoplay","reason":"Tocar o áudio da sessão"}]}
+{
+  "name": "Soundmancer",
+  "version": "2.0.1",
+  "manifest_version": 1,
+  "description": "RPG Audio Station com músicas do YouTube",
+  "icon": "/musica/icon.svg",
+  "action": {
+    "title": "Soundmancer",
+    "icon": "/musica/icon.svg",
+    "popover": "/musica/index.html",
+    "width": 400,
+    "height": 650
+  },
+  "permissions": [
+    { "name": "autoplay", "reason": "Tocar o áudio da sessão" }
+  ]
+}
