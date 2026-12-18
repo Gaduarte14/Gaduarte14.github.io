@@ -441,50 +441,21 @@ document.addEventListener('click',e=>{
   if(t.id=='gmgo'){gmenu.style.display='none';rollGM(gmSel);return}
   gmenu.style.display='none';
 });
-async function gmSend(label,bonus,md,note){
-  const ev={id:Math.random().toString(36).slice(2,10),rotulo:label,formula:'1d20'+(bonus?sg(bonus):''),mode:md,ts:Date.now(),pers:(V('nome').value||'').trim().slice(0,60)};
-  if(!ready){setStatus('● Conectando… envio quando conectar',false);await Promise.race([readyP,new Promise(r=>setTimeout(r,30000))])}
-  if(!ready){toast('Sem conexão com o Owlbear: não enviei ao mestre.');return}
-  try{
-    const O=window.__sdk;
-    ev.quem=((V('jogador').value||'').trim()||await O.player.getName()).slice(0,60);
-    await O.room.setMetadata({[MSG+ev.id]:ev});
-    toast(note||('🎲 '+label+': enviado ao mestre'));
-  }catch(x){toast('Não consegui enviar ao mestre: '+((x&&x.message)||'erro'))}
-}
 async function rollGM(sel){
   if(!sel)return;
   const [ty,k]=sel.split(':');let label,bonus;
   if(ty=='ab'){label=AB.find(a=>a[0]==k)[1];bonus=mod(k)}
   else if(ty=='sv'){label='Salv. '+AB.find(a=>a[0]==k)[1];bonus=parseInt($('#sv_'+k).textContent)||0}
   else{label=SK[+k][0];bonus=parseInt($('#sk_'+k).textContent)||0}
-  return gmSend(label,bonus,mode);
-}
-
-// ===== Pedido do mestre: o mestre escolhe jogadores e uma salvaguarda/perícia/atributo =====
-// A ficha só calcula o bônus e manda a fórmula; o dado é rolado no escudo do mestre,
-// então o jogador não vê o resultado.
-const MSC='com.gaduart.master-shield/c-',REQ_TTL=30*60*1000;
-let myPid='',reqDone=new Set();
-try{reqDone=new Set(JSON.parse(sessionStorage.getItem('ms-req')||'[]'))}catch(e){}
-function reqBonus(t,k){
-  if(t=='ab'){const a=AB.find(x=>x[0]==k);if(a)return{label:a[1],bonus:mod(k)}}
-  else if(t=='sv'){const a=AB.find(x=>x[0]==k);if(a)return{label:'Salv. '+a[1],bonus:parseInt($('#sv_'+k).textContent)||0}}
-  else if(t=='sk'){const i=SK.findIndex(x=>x[0]==k);if(i>=0)return{label:SK[i][0],bonus:parseInt($('#sk_'+i).textContent)||0}}
-  return null;
-}
-function reqScan(m){
-  if(!myPid)return;
-  for(const [k,v] of Object.entries(m||{})){
-    if(!k.startsWith(MSC)||!v||typeof v!=='object'||!v.id||v.pid!==myPid)continue;
-    const dk=v.id+'-'+v.pid;if(reqDone.has(dk))continue;
-    reqDone.add(dk);
-    try{sessionStorage.setItem('ms-req',JSON.stringify([...reqDone].slice(-200)))}catch(e){}
-    window.__sdk.room.setMetadata({[k]:null}).catch(()=>{});
-    if(Date.now()-(v.ts||0)>REQ_TTL)continue;
-    const r=reqBonus(v.t,v.k);if(!r)continue;
-    gmSend(r.label,r.bonus,v.mode==='adv'||v.mode==='dis'?v.mode:null,'🎲 O mestre pediu '+r.label+' · rolado em segredo');
-  }
+  const ev={id:Math.random().toString(36).slice(2,10),rotulo:label,formula:'1d20'+(bonus?sg(bonus):''),mode,ts:Date.now(),pers:(V('nome').value||'').trim().slice(0,60)};
+  if(!ready){setStatus('● Conectando… envio quando conectar',false);await Promise.race([readyP,new Promise(r=>setTimeout(r,30000))])}
+  if(!ready){toast('Sem conexão com o Owlbear: não enviei ao mestre.');return}
+  try{
+    const O=window.__sdk;
+    ev.quem=((V('jogador').value||'').trim()||await O.player.getName()).slice(0,60);
+    await O.room.setMetadata({[MSG+ev.id]:ev});
+    toast('🎲 '+label+': enviado ao mestre');
+  }catch(x){toast('Não consegui enviar ao mestre: '+((x&&x.message)||'erro'))}
 }
 
 // ===== Master Shield: recebe dano rolado pelo mestre e desconta do PV =====
@@ -502,7 +473,6 @@ let msDone=new Set(),msMeta={};
 try{msDone=new Set(JSON.parse(sessionStorage.getItem('ms-done')||'[]'))}catch(e){}
 function msScan(m){
   msMeta=m||{};
-  reqScan(msMeta);
   const me=nrm(V('nome').value);if(!me)return;
   for(const [k,v] of Object.entries(msMeta)){
     if(!k.startsWith(MSD)||!v||typeof v!=='object'||!v.id||v.nome!==me||msDone.has(v.id)||Date.now()-(v.ts||0)>864e5)continue;
@@ -520,7 +490,6 @@ function msScan(m){
 readyP.then(async()=>{
   try{
     const O=window.__sdk;
-    myPid=await O.player.getId();
     msScan(await O.room.getMetadata());
     O.room.onMetadataChange(msScan);
     V('nome').addEventListener('change',()=>msScan(msMeta));
