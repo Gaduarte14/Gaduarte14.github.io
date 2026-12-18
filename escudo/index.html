@@ -42,6 +42,17 @@ section[hidden]{display:none}
 .ent.o{border-left-color:var(--mute)}
 .quick{display:flex;gap:6px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--mute)}
+details.req{flex:none;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel)}
+details.req summary{color:var(--ink);font-weight:600}
+.reqb{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:46vh;overflow-y:auto}
+.reqb .r2{display:flex;gap:6px}
+select{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#rplayers{display:flex;flex-direction:column;gap:4px}
+#rplayers label{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--ink)}
+#rplayers label small{color:var(--mute)}
+#rplayers input{flex:none;accent-color:var(--ac)}
+#rmsg{font-size:12px;color:var(--mute);min-height:16px}
+#rmsg.ok{color:var(--ok)}#rmsg.bad{color:#e57a7a}
 </style></head><body>
 <h1><svg viewBox="0 0 24 24" fill="none" stroke="#d6584f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.4 9.2-8 11-4.6-1.8-8-6-8-11V5z"/><path d="M12 7v9M8 11h8"/></svg> Master Shield</h1>
 <div id="st">Conectando ao Owlbear…</div>
@@ -64,6 +75,18 @@ section[hidden]{display:none}
 <div class="note">Rolagens normais só pra você. Nada daqui vai pro chat nem pros jogadores.</div>
 <div id="log2"><div class="empty">Nenhuma rolagem ainda.</div></div>
 <div id="err2"></div>
+<details class="req" id="req"><summary>🎯 Pedir rolagem aos jogadores</summary>
+<div class="reqb">
+<div class="r2"><select id="rtype" aria-label="Tipo"><option value="sv">Salvaguarda</option><option value="sk">Perícia</option><option value="ab">Teste de atributo</option></select>
+<select id="ritem" aria-label="Qual"></select></div>
+<div class="r2"><select id="rmode" aria-label="Modo"><option value="">Normal</option><option value="adv">Vantagem</option><option value="dis">Desvantagem</option></select></div>
+<div class="r2"><button id="rall">Todos</button><button id="rnone">Nenhum</button></div>
+<div id="rplayers"><div class="note">Nenhum jogador na sala.</div></div>
+<button class="go" id="rgo">Pedir rolagem</button>
+<div id="rmsg"></div>
+<div class="note">O jogador não vê o resultado: a ficha dele só manda o bônus e o dado é rolado aqui. O resultado cai neste log. A ficha do jogador precisa estar aberta; pedidos não atendidos em 30 min são ignorados.</div>
+<button id="rcancel">Cancelar pedidos pendentes</button>
+</div></details>
 <div class="quick" id="quick"></div>
 <div class="send"><input id="inp2" type="text" placeholder="2d20kh1+5 percepção" autocomplete="off"><button class="go" id="go2">Rolar</button></div>
 </section>
@@ -315,6 +338,70 @@ function setupOther() {
   $("tab-o").onclick = () => showTab(false);
 }
 
+// ===== Aba Outros: pedir rolagem a jogadores escolhidos (resultado só pro mestre) =====
+// Cria um pedido por jogador em room metadata. A ficha do jogador responde pelo mesmo
+// caminho do "Rolar GM" (só manda a fórmula), então quem rola e vê o total é só o mestre.
+const KC = P + "c-", SAVE_KEY = "com.gaduart.forger/sheet";
+const RAB = [["for", "Força"], ["des", "Destreza"], ["con", "Constituição"], ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]];
+const RSK = ["Acrobacia", "Adestrar Animais", "Arcanismo", "Atletismo", "Atuação", "Enganação", "Furtividade", "História", "Intimidação", "Intuição", "Investigação", "Medicina", "Natureza", "Percepção", "Persuasão", "Prestidigitação", "Religião", "Sobrevivência"];
+const rsel = new Set();
+let rplayers = [], rsig = "";
+const rmsg = (t, c) => { const m = $("rmsg"); m.textContent = t; m.className = c || ""; };
+function fillItems() {
+  const t = $("rtype").value, it = $("ritem"); it.textContent = "";
+  const opts = t === "sk" ? RSK.map(n => [n, n]) : RAB.map(([k, n]) => [k, n]);
+  for (const [v, l] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = l; it.append(o); }
+}
+function renderPlayers() {
+  const box = $("rplayers"); box.textContent = "";
+  if (!rplayers.length) { const d = document.createElement("div"); d.className = "note"; d.textContent = "Nenhum jogador na sala."; box.append(d); return; }
+  for (const p of rplayers) {
+    const l = document.createElement("label"), c = document.createElement("input");
+    c.type = "checkbox"; c.checked = rsel.has(p.id);
+    c.onchange = () => { c.checked ? rsel.add(p.id) : rsel.delete(p.id); };
+    const n = document.createElement("span"); n.textContent = p.pers || "(sem ficha)";
+    const sm = document.createElement("small"); sm.textContent = p.nome ? "· " + p.nome : "";
+    l.append(c, n, sm); box.append(l);
+  }
+}
+function setPlayers(list) {
+  rplayers = (list || []).filter(p => p.role === "PLAYER").map(p => {
+    const sh = p.metadata && p.metadata[SAVE_KEY];
+    return { id: p.id, nome: String(p.name || "").slice(0, 60), pers: String((sh && sh.dados && sh.dados.nome) || "").slice(0, 60) };
+  });
+  for (const id of [...rsel]) if (!rplayers.some(p => p.id === id)) rsel.delete(id);
+  const sig = JSON.stringify(rplayers);
+  if (sig !== rsig) { rsig = sig; renderPlayers(); }
+}
+async function sendReq() {
+  const ids = rplayers.filter(p => rsel.has(p.id));
+  if (!ids.length) { rmsg("Escolha pelo menos um jogador.", "bad"); return; }
+  const t = $("rtype").value, k = $("ritem").value, md = $("rmode").value || null;
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts = Date.now(), meta = {};
+  for (const p of ids) meta[KC + id + "-" + p.id] = { id, pid: p.id, t: t, k: k, mode: md, ts };
+  try {
+    await OBR.room.setMetadata(meta);
+    const lab = (t === "sv" ? "Salvaguarda de " : t === "ab" ? "Teste de " : "") + ($("ritem").selectedOptions[0] || {}).textContent;
+    rmsg("✔ " + lab + (md ? " (" + (md === "adv" ? "vantagem" : "desvantagem") + ")" : "") + " pedido a " + ids.map(p => p.pers || p.nome).join(", ") + ". O resultado aparece aqui no log.", "ok");
+  } catch (e) { rmsg("Não consegui enviar: " + ((e && e.message) || "erro"), "bad"); }
+}
+async function cancelReq() {
+  const m = await OBR.room.getMetadata(), nul = {};
+  for (const [k, v] of Object.entries(m)) if (k.startsWith(KC) && v) nul[k] = null;
+  if (Object.keys(nul).length) await OBR.room.setMetadata(nul);
+  rmsg(Object.keys(nul).length ? "Pedidos pendentes cancelados." : "Não havia pedido pendente.", Object.keys(nul).length ? "ok" : "");
+}
+function setupReq() {
+  fillItems();
+  $("rtype").onchange = fillItems;
+  $("rall").onclick = () => { rplayers.forEach(p => rsel.add(p.id)); renderPlayers(); };
+  $("rnone").onclick = () => { rsel.clear(); renderPlayers(); };
+  $("rgo").onclick = sendReq;
+  $("rcancel").onclick = () => cancelReq().catch(e => rmsg((e && e.message) || "erro", "bad"));
+  OBR.party.getPlayers().then(setPlayers).catch(() => {});
+  OBR.party.onChange(setPlayers);
+}
+
 async function init() {
   const role = await OBR.player.getRole();
   if (role !== "GM") {
@@ -331,6 +418,7 @@ async function init() {
   onAck(m);
   OBR.room.onMetadataChange(onAck);
   setupOther();
+  setupReq();
   gmSweep(m);
   addEventListener("storage", e => { if (e.key === INBOX) renderInbox(); });
   setInterval(() => { OBR.room.getMetadata().then(gmSweep).catch(() => renderInbox()); }, 3000);
