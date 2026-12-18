@@ -50,9 +50,10 @@ select{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);bor
 #rplayers{display:flex;flex-direction:column;gap:4px}
 #rplayers label{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--ink)}
 #rplayers label small{color:var(--mute)}
+#rplayers label.off{opacity:.5}
 #rplayers input{flex:none;accent-color:var(--ac)}
 #rmsg{font-size:12px;color:var(--mute);min-height:16px}
-#rmsg.ok{color:var(--ok)}#rmsg.bad{color:#e57a7a}
+#rmsg.bad{color:#e57a7a}
 </style></head><body>
 <h1><svg viewBox="0 0 24 24" fill="none" stroke="#d6584f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.4 9.2-8 11-4.6-1.8-8-6-8-11V5z"/><path d="M12 7v9M8 11h8"/></svg> Master Shield</h1>
 <div id="st">Conectando ao Owlbear…</div>
@@ -75,17 +76,16 @@ select{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);bor
 <div class="note">Rolagens normais só pra você. Nada daqui vai pro chat nem pros jogadores.</div>
 <div id="log2"><div class="empty">Nenhuma rolagem ainda.</div></div>
 <div id="err2"></div>
-<details class="req" id="req"><summary>🎯 Pedir rolagem aos jogadores</summary>
+<details class="req" id="req"><summary>🕵️ Rolar pelos jogadores (secreto)</summary>
 <div class="reqb">
 <div class="r2"><select id="rtype" aria-label="Tipo"><option value="sv">Salvaguarda</option><option value="sk">Perícia</option><option value="ab">Teste de atributo</option></select>
 <select id="ritem" aria-label="Qual"></select></div>
 <div class="r2"><select id="rmode" aria-label="Modo"><option value="">Normal</option><option value="adv">Vantagem</option><option value="dis">Desvantagem</option></select></div>
 <div class="r2"><button id="rall">Todos</button><button id="rnone">Nenhum</button></div>
 <div id="rplayers"><div class="note">Nenhum jogador na sala.</div></div>
-<button class="go" id="rgo">Pedir rolagem</button>
+<button class="go" id="rgo">Rolar em segredo</button>
 <div id="rmsg"></div>
-<div class="note">O jogador não vê o resultado: a ficha dele só manda o bônus e o dado é rolado aqui. O resultado cai neste log. A ficha do jogador precisa estar aberta; pedidos não atendidos em 30 min são ignorados.</div>
-<button id="rcancel">Cancelar pedidos pendentes</button>
+<div class="note">Rola na hora, só aqui no seu navegador. O jogador não recebe aviso nem vê o resultado. Usa o bônus da ficha salva dele no Owlbear.</div>
 </div></details>
 <div class="quick" id="quick"></div>
 <div class="send"><input id="inp2" type="text" placeholder="2d20kh1+5 percepção" autocomplete="off"><button class="go" id="go2">Rolar</button></div>
@@ -338,18 +338,28 @@ function setupOther() {
   $("tab-o").onclick = () => showTab(false);
 }
 
-// ===== Aba Outros: pedir rolagem a jogadores escolhidos (resultado só pro mestre) =====
-// Cria um pedido por jogador em room metadata. A ficha do jogador responde pelo mesmo
-// caminho do "Rolar GM" (só manda a fórmula), então quem rola e vê o total é só o mestre.
-const KC = P + "c-", SAVE_KEY = "com.gaduart.forger/sheet";
+// ===== Aba Outros: rolar secretamente por jogadores escolhidos =====
+// Lê a ficha salva do jogador (metadata dele no Owlbear), calcula o bônus aqui e rola aqui.
+// Nada é enviado ao jogador: sem pedido, sem aviso, sem metadata escrito.
+const SAVE_KEY = "com.gaduart.forger/sheet";
 const RAB = [["for", "Força"], ["des", "Destreza"], ["con", "Constituição"], ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]];
-const RSK = ["Acrobacia", "Adestrar Animais", "Arcanismo", "Atletismo", "Atuação", "Enganação", "Furtividade", "História", "Intimidação", "Intuição", "Investigação", "Medicina", "Natureza", "Percepção", "Persuasão", "Prestidigitação", "Religião", "Sobrevivência"];
+const RSK = [["Acrobacia", "des"], ["Adestrar Animais", "sab"], ["Arcanismo", "int"], ["Atletismo", "for"], ["Atuação", "car"], ["Enganação", "car"], ["Furtividade", "des"], ["História", "int"], ["Intimidação", "car"], ["Intuição", "sab"], ["Investigação", "int"], ["Medicina", "sab"], ["Natureza", "int"], ["Percepção", "sab"], ["Persuasão", "car"], ["Prestidigitação", "des"], ["Religião", "int"], ["Sobrevivência", "sab"]];
 const rsel = new Set();
 let rplayers = [], rsig = "";
 const rmsg = (t, c) => { const m = $("rmsg"); m.textContent = t; m.className = c || ""; };
+// Mesmas contas da ficha. A ficha só guarda o que difere do padrão (atributo 10, nível 1, sem proficiência).
+function sheetBonus(d, t, k) {
+  const g = (x, def) => (d && x in d ? d[x] : def);
+  const mod = a => Math.floor(((parseInt(g("a_" + a, "10")) || 0) - 10) / 2);
+  const pb = 2 + Math.floor((Math.max(1, parseInt(g("nivel", "1")) || 0) - 1) / 4);
+  if (t === "ab") return mod(k);
+  if (t === "sv") return mod(k) + (g("sp_" + k, false) ? pb : 0);
+  const i = RSK.findIndex(x => x[0] === k);
+  return mod(RSK[i][1]) + (g("kp_" + i, false) ? pb : 0) * (g("ke_" + i, false) ? 2 : 1);
+}
 function fillItems() {
   const t = $("rtype").value, it = $("ritem"); it.textContent = "";
-  const opts = t === "sk" ? RSK.map(n => [n, n]) : RAB.map(([k, n]) => [k, n]);
+  const opts = t === "sk" ? RSK.map(x => [x[0], x[0]]) : RAB;
   for (const [v, l] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = l; it.append(o); }
 }
 function renderPlayers() {
@@ -359,45 +369,47 @@ function renderPlayers() {
     const l = document.createElement("label"), c = document.createElement("input");
     c.type = "checkbox"; c.checked = rsel.has(p.id);
     c.onchange = () => { c.checked ? rsel.add(p.id) : rsel.delete(p.id); };
-    const n = document.createElement("span"); n.textContent = p.pers || "(sem ficha)";
+    const n = document.createElement("span"); n.textContent = p.pers || "(sem ficha salva)";
     const sm = document.createElement("small"); sm.textContent = p.nome ? "· " + p.nome : "";
+    if (!p.dados) l.className = "off";
     l.append(c, n, sm); box.append(l);
   }
 }
 function setPlayers(list) {
   rplayers = (list || []).filter(p => p.role === "PLAYER").map(p => {
     const sh = p.metadata && p.metadata[SAVE_KEY];
-    return { id: p.id, nome: String(p.name || "").slice(0, 60), pers: String((sh && sh.dados && sh.dados.nome) || "").slice(0, 60) };
+    const dados = sh && sh.dados && typeof sh.dados === "object" ? sh.dados : null;
+    return { id: p.id, nome: String(p.name || "").slice(0, 60), pers: String((dados && dados.nome) || "").slice(0, 60), dados };
   });
   for (const id of [...rsel]) if (!rplayers.some(p => p.id === id)) rsel.delete(id);
-  const sig = JSON.stringify(rplayers);
+  const sig = JSON.stringify(rplayers.map(p => [p.id, p.nome, p.pers, !!p.dados]));
   if (sig !== rsig) { rsig = sig; renderPlayers(); }
 }
-async function sendReq() {
+async function rollSecret() {
+  rmsg("");
   const ids = rplayers.filter(p => rsel.has(p.id));
   if (!ids.length) { rmsg("Escolha pelo menos um jogador.", "bad"); return; }
+  if (!eng) { try { eng = await import(ENG); } catch { rmsg("Não consegui carregar o motor de dados.", "bad"); return; } }
   const t = $("rtype").value, k = $("ritem").value, md = $("rmode").value || null;
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts = Date.now(), meta = {};
-  for (const p of ids) meta[KC + id + "-" + p.id] = { id, pid: p.id, t: t, k: k, mode: md, ts };
-  try {
-    await OBR.room.setMetadata(meta);
-    const lab = (t === "sv" ? "Salvaguarda de " : t === "ab" ? "Teste de " : "") + ($("ritem").selectedOptions[0] || {}).textContent;
-    rmsg("✔ " + lab + (md ? " (" + (md === "adv" ? "vantagem" : "desvantagem") + ")" : "") + " pedido a " + ids.map(p => p.pers || p.nome).join(", ") + ". O resultado aparece aqui no log.", "ok");
-  } catch (e) { rmsg("Não consegui enviar: " + ((e && e.message) || "erro"), "bad"); }
-}
-async function cancelReq() {
-  const m = await OBR.room.getMetadata(), nul = {};
-  for (const [k, v] of Object.entries(m)) if (k.startsWith(KC) && v) nul[k] = null;
-  if (Object.keys(nul).length) await OBR.room.setMetadata(nul);
-  rmsg(Object.keys(nul).length ? "Pedidos pendentes cancelados." : "Não havia pedido pendente.", Object.keys(nul).length ? "ok" : "");
+  const label = (t === "sv" ? "Salv. " : "") + ($("ritem").selectedOptions[0] || {}).textContent;
+  const semFicha = [];
+  for (const p of ids) {
+    if (!p.dados) { semFicha.push(p.nome || "jogador"); continue; }
+    const b = sheetBonus(p.dados, t, k);
+    try {
+      const rolls = eng.rollInput("1d20" + (b ? (b > 0 ? "+" : "") + b : ""), md);
+      for (const r of rolls) for (const res of r.results)
+        addOtherEntry({ title: (p.pers || p.nome) + " · " + label, total: res.t, formula: r.formula, d: res.d, sub: p.nome ? "Jogador: " + p.nome : "" });
+    } catch (e) { rmsg((e && e.message) || "erro ao rolar", "bad"); return; }
+  }
+  if (semFicha.length) rmsg("Sem ficha salva (não rolei): " + semFicha.join(", ") + ". A ficha precisa ter sido aberta e salva no Owlbear.", "bad");
 }
 function setupReq() {
   fillItems();
   $("rtype").onchange = fillItems;
   $("rall").onclick = () => { rplayers.forEach(p => rsel.add(p.id)); renderPlayers(); };
   $("rnone").onclick = () => { rsel.clear(); renderPlayers(); };
-  $("rgo").onclick = sendReq;
-  $("rcancel").onclick = () => cancelReq().catch(e => rmsg((e && e.message) || "erro", "bad"));
+  $("rgo").onclick = rollSecret;
   OBR.party.getPlayers().then(setPlayers).catch(() => {});
   OBR.party.onChange(setPlayers);
 }
