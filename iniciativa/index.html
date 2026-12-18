@@ -1,447 +1,605 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Master Shield</title>
+<title>Warpath</title>
 <style>
-:root{--bg:#14171f;--panel:#1d222d;--line:#333b4d;--ink:#e6e9f0;--mute:#8f98ab;--ac:#d6584f;--ok:#7fc98f;--warn:#e0a44a}
+:root{--bg:#1c1a2b;--panel:#27243b;--line:#3b3757;--ink:#ece8f5;--mute:#9c97b5;--gold:#e0a44a}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
-h1{font:600 18px Georgia,serif;margin:0;display:flex;align-items:center;gap:8px}
-h1 svg{width:22px;height:22px}
-#st{font-size:12px;color:var(--mute)}
-#log,#log2{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+body{display:flex;flex-direction:column;padding:12px;gap:8px;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:8px}
+h1{font:600 18px Georgia,serif;margin:0;display:flex;align-items:center;gap:8px;flex:1}
+h1 img{width:28px;height:28px}
+#rnd{color:var(--gold);font-weight:600}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bar[hidden]{display:none}
+label.chk{font-size:12px;color:var(--mute);display:flex;gap:4px;align-items:center}
+#list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.row{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;cursor:pointer}
+.row.cur{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+.row.none .nm{color:var(--mute)}
+.row.gone{opacity:.45;text-decoration:line-through}
+.arrow{width:14px;color:var(--gold);flex:none}
+.ini{width:56px;flex:none;text-align:center;font:700 18px Georgia,serif}
+b.ini{display:inline-block}
+.nm{flex:1;min-width:0;overflow-wrap:anywhere}
 .empty{color:var(--mute);margin:auto 0}
-.ent{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:8px;padding:8px 10px}
-.hd{display:flex;align-items:baseline;gap:6px}
-.hd .n{color:var(--ac);font-weight:600}
-.hd b{font:700 20px Georgia,serif}
-.hd time{margin-left:auto;font-size:12px;color:var(--mute)}
-.det{color:var(--mute);font-size:13px;word-break:break-word}
-.rs{font-size:12px;color:var(--warn)}
-.stt{font-size:12px;margin-top:4px;color:var(--mute)}
-.stt.ok{color:var(--ok)}
-.stt.bad{color:#e57a7a}
-#err{color:#e57a7a;font-size:12px;min-height:16px}
-.send{display:flex;gap:6px}
-input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
-button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
-button:hover{border-color:var(--ac)}
-button.go{background:var(--ac);border-color:var(--ac);color:#14171f;font-weight:700}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ac)}
-.tools{display:flex;gap:6px;align-items:center}
-details{font-size:12px;color:var(--mute);flex:1}
-details summary{cursor:pointer}
-details p{margin:6px 0 0}
-code{color:var(--ink)}
-.tabs{display:flex;gap:6px}
-.tabs button{flex:1;padding:7px 10px}
-.tabs button.on,button.tg.on{background:var(--ac);border-color:var(--ac);color:#14171f;font-weight:700}
-section{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
-section[hidden]{display:none}
-.ent.o{border-left-color:var(--mute)}
-.quick{display:flex;gap:6px;flex-wrap:wrap}
-.note{font-size:12px;color:var(--mute)}
-details.req{flex:none;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel)}
-details.req summary{color:var(--ink);font-weight:600}
-.reqb{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:46vh;overflow-y:auto}
-.reqb .r2{display:flex;gap:6px}
-select{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
-#rplayers{display:flex;flex-direction:column;gap:4px}
-#rplayers label{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--ink)}
-#rplayers label small{color:var(--mute)}
-#rplayers label.off{opacity:.5}
-#rplayers input{flex:none;accent-color:var(--ac)}
-#rmsg{font-size:12px;color:var(--mute);min-height:16px}
-#rmsg.bad{color:#e57a7a}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--gold)} button:focus-visible,input:focus-visible{outline:2px solid var(--gold)}
+button.on{border-color:var(--gold);background:var(--gold);color:#1c1a2b;font-weight:600}
+button.x{padding:2px 8px;color:var(--mute)}
+#reload,#compact{padding:3px 9px;font-size:16px;line-height:1.2}
+#now{color:var(--gold);font-weight:600;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+input{min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+input[type=checkbox]{accent-color:var(--gold)}
+#warn{color:#e5b87a;font-size:12px;min-height:16px}
 </style></head><body>
-<h1><svg viewBox="0 0 24 24" fill="none" stroke="#d6584f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.4 9.2-8 11-4.6-1.8-8-6-8-11V5z"/><path d="M12 7v9M8 11h8"/></svg> Master Shield</h1>
-<div id="st">Conectando ao Owlbear…</div>
-<div class="tabs"><button id="tab-d" class="on">Dano</button><button id="tab-o">Outros</button></div>
-<section id="p-d">
-<div id="log"><div class="empty">Nenhum dano rolado ainda.</div></div>
-<div id="err"></div>
-<div class="send"><input id="inp" type="text" placeholder="1d10+15 ash R" autocomplete="off"><button class="go" id="go">Rolar dano</button></div>
-<div class="tools">
-<details><summary>Como usar</summary>
-<p>Fórmula + nome do personagem (igual ao da ficha): <code>2d6+5 ash</code></p>
-<p>Resistência ao dano todo: <code>2d6+5 ash R</code></p>
-<p>Resistência só a um trecho: <code>1d10+15+2d6 ash R 2d6</code></p>
-<p>Vários alvos: <code>[2d6 ash] [1d8+3 thorin R]</code></p>
-<p>Resistência divide por 2 arredondando pra baixo. O PV temporário é gasto primeiro e o PV da ficha para em 0.</p></details>
-<button id="cancel" title="Cancela os danos que ainda não chegaram em nenhuma ficha">Cancelar pendentes</button>
-</div>
-</section>
-<section id="p-o" hidden>
-<div class="note">Rolagens normais só pra você. Nada daqui vai pro chat nem pros jogadores.</div>
-<div id="log2"><div class="empty">Nenhuma rolagem ainda.</div></div>
-<div id="err2"></div>
-<details class="req" id="req"><summary>🕵️ Rolar pelos jogadores (secreto)</summary>
-<div class="reqb">
-<div class="r2"><select id="rtype" aria-label="Tipo"><option value="sv">Salvaguarda</option><option value="sk">Perícia</option><option value="ab">Teste de atributo</option></select>
-<select id="ritem" aria-label="Qual"></select></div>
-<div class="r2"><select id="rmode" aria-label="Modo"><option value="">Normal</option><option value="adv">Vantagem</option><option value="dis">Desvantagem</option></select></div>
-<div class="r2"><button id="rall">Todos</button><button id="rnone">Nenhum</button></div>
-<div id="rplayers"><div class="note">Nenhum jogador na sala.</div></div>
-<button class="go" id="rgo">Rolar em segredo</button>
-<div id="rmsg"></div>
-<div class="note">Rola na hora, só aqui no seu navegador. O jogador não recebe aviso nem vê o resultado. Usa o bônus da ficha salva dele no Owlbear.</div>
-</div></details>
-<div class="quick" id="quick"></div>
-<div class="send"><input id="inp2" type="text" placeholder="2d20kh1+5 percepção" autocomplete="off"><button class="go" id="go2">Rolar</button></div>
-</section>
+<header><h1><img src="/iniciativa/icon.png" alt=""> Warpath</h1><div id="rnd"></div><button id="compact" title="Modo compacto: libera o mapa" aria-label="Modo compacto">−</button><button id="reload" title="Reiniciar a extensão" aria-label="Reiniciar a extensão">↻</button></header>
+<div id="now" hidden></div>
+<div class="bar" id="bar" hidden></div>
+<div id="list"></div>
+<div id="warn"></div>
 <script type="module">
-const ENG = "https://gaduarte14.github.io/dados/engine.js";
-const P = "com.gaduart.master-shield/", KD = P + "d-", KA = P + "a-";
+let OBR, buildShape, buildPath;
+try {
+  const sdk = await import("https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm");
+  OBR = sdk.default;
+  buildShape = sdk.buildShape;
+  buildPath = sdk.buildPath;
+} catch (e) {
+  document.getElementById("list").textContent = "Erro ao carregar o SDK do Owlbear: " + e.message;
+  throw e;
+}
+
+const SKEY = "com.gaduart.warpath/state";   // estado compartilhado (metadata da sala)
+const IKEY = "com.gaduart.warpath/init";    // iniciativa enviada pela ficha (metadata do jogador)
+const LAMP_KEY = "com.gaduart.warpath/lamp"; // identificador da lâmpada no mapa
+const MKF = "com.gaduart.warpath/mod-ficha";   // modificador de iniciativa publicado pela ficha (metadata do jogador)
+const MKN = "com.gaduart.warpath/mod-notas";   // modificadores publicados pelas notas (Scribe!)
+const ENGINE = "https://gaduarte14.github.io/dados/engine.js"; // mesmo motor de dados do Rollhaven
+const MAX = 120;
+
 const $ = id => document.getElementById(id);
-const setSt = t => { $("st").textContent = t; };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+const clip = (s, n) => String(s ?? "").slice(0, n);
+const defaults = () => ({ active: false, started: false, round: 1, turnId: null, since: 0, entries: [], used: [] });
+const tokenName = i => clip((i.name || i.text?.plainText || "").trim() || "Sem nome", 40);
+const turnKey = s => (s && s.active && s.started && s.turnId) ? `${s.since || 0}:${s.round || 1}:${s.turnId}` : null;
 
-let OBR, sdkErr;
-for (const u of ["https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm", "https://esm.sh/@owlbear-rodeo/sdk@3"]) {
-  try { OBR = (await import(u)).default; break; } catch (e) { sdkErr = e; }
+let state = defaults(), players = [], selfMeta = {}, compact = false, isGM = false, incHidden = false, msg = "", ft, pending = false, unsub = null, lastTurnKey = null;
+let eng = null; import(ENGINE).then(m => eng = m).catch(() => {});
+
+function flash(t) { msg = t; render(); clearTimeout(ft); ft = setTimeout(() => { msg = ""; render(); }, 5000); }
+// Adota o estado da sala se ele for mais novo que o local (outra aba ou outro Mestre mexeu)
+function adopt(s) {
+  if (!s || !((s.rev || 0) > (state.rev || 0))) return false;
+  state = { ...defaults(), ...s };
+  return true;
 }
-if (!OBR) { setSt("Erro ao carregar o SDK do Owlbear: " + (sdkErr && sdkErr.message)); throw sdkErr; }
+async function save() {
+  state.rev = Math.max(Date.now(), (state.rev || 0) + 1);
+  try { await OBR.room.setMetadata({ [SKEY]: state }); }
+  catch (e) { flash("Não consegui salvar: " + e.message); }
+}
 
-let isReady = false;
-const tries = (() => { try { return +sessionStorage.getItem("ms-tries") || 0; } catch { return 0; } })();
-const dog = setTimeout(() => {
-  if (isReady) return;
-  if (tries < 2) { try { sessionStorage.setItem("ms-tries", tries + 1); } catch {} location.reload(); return; }
-  setSt("O Owlbear não respondeu. ");
-  const b = document.createElement("button"); b.textContent = "Tentar de novo";
-  b.onclick = () => { try { sessionStorage.removeItem("ms-tries"); } catch {} location.reload(); };
-  $("st").append(b);
-}, 12000);
+// Ordem: maior para o menor; quem ainda não tem valor vai para o fim.
+function sortedEntries() {
+  return state.entries.map((e, i) => ({ e, i }))
+    .sort((a, b) => (a.e.init === null) - (b.e.init === null) || (b.e.init - a.e.init) || a.i - b.i)
+    .map(x => x.e);
+}
+const rotation = () => sortedEntries().filter(e => e.init !== null && !e.gone);
 
-let eng = null;
-import(ENG).then(m => { eng = m; }).catch(() => {});
+function rollsPool() {
+  const out = [];
+  for (const p of players) { const r = p.metadata?.[IKEY]; if (r) out.push(r); }
+  const mine = selfMeta?.[IKEY]; if (mine) out.push(mine);
+  return out;
+}
 
-//LOGIC-START
-const nrm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-const key = s => s.toLowerCase().replace(/\s+/g, "");
-// Divide a fórmula em termos de soma/subtração (fora de parênteses).
-function splitTop(f) {
-  const out = []; let depth = 0, cur = "";
-  for (const ch of f) {
-    if (ch === "(") depth++;
-    if (ch === ")") depth--;
-    if ((ch === "+" || ch === "-") && depth === 0 && cur.trim() && !/[*\/]\s*$/.test(cur)) { out.push(cur); cur = ch; }
-    else cur += ch;
+// Nomes iguais viram "Goblin 1", "Goblin 2"... (só na lista; o token no mapa não é renomeado)
+function renumber() {
+  const groups = new Map();
+  for (const e of state.entries) {
+    e.base = e.base ?? e.name;
+    const k = norm(e.base);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
   }
-  if (cur.trim()) out.push(cur);
-  return out.map(s => { s = s.trim(); return { sign: s[0] === "-" ? "-" : "+", body: s.replace(/^[+-]\s*/, "").trim() }; });
-}
-// Rola um trecho "1d10+15+2d6 ash R 2d6" e calcula o dano final.
-function one(seg) {
-  if (/^\s*\d{1,2}#/.test(seg)) throw new Error("Repetição com # não funciona aqui. Role uma de cada vez.");
-  const first = eng.rollInput(seg)[0];
-  let nome = first.label, hasR = false, spec = "";
-  const rm = /^(.*?)\s+r(?:\s+(.*))?$/i.exec(first.label);
-  if (rm) { nome = rm[1]; hasR = true; spec = rm[2] || ""; }
-  nome = nome.trim();
-  if (!nome) throw new Error("Faltou o nome do personagem. Ex.: 1d10+15 ash");
-  const rkeys = new Set();
-  if (hasR && spec.trim())
-    for (const tok of spec.split(/[\s,;]+/).filter(Boolean))
-      for (const t of splitTop(tok)) rkeys.add(key(t.body));
-  const terms = splitTop(first.formula).map(t => {
-    const r = eng.rollInput(t.body)[0].results[0];
-    return { sign: t.sign, body: t.body, v: t.sign === "-" ? -r.t : r.t, d: r.d, res: hasR && (!rkeys.size || rkeys.has(key(t.body))) };
-  });
-  if (rkeys.size && !terms.some(t => t.res)) throw new Error("Resistência: não achei \"" + spec.trim() + "\" na fórmula.");
-  let normal = 0, resSum = 0;
-  terms.forEach(t => { if (t.res) resSum += t.v; else normal += t.v; });
-  const halved = resSum > 0 ? Math.floor(resSum / 2) : resSum;
-  return { nome: nrm(nome), alvo: nome, terms, hasR, bruto: normal + resSum, resSum, halved, final: Math.max(0, normal + halved) };
-}
-//LOGIC-END
-
-const fd = d => d.replace(/~(-?\d+)~/g, "($1)");
-const entries = new Map(), pending = new Set(), seenAck = new Set();
-const log = $("log");
-
-function addEntry(res, id) {
-  const e = document.createElement("div"); e.className = "ent";
-  const hd = document.createElement("div"); hd.className = "hd";
-  const n = document.createElement("span"); n.className = "n"; n.textContent = res.alvo;
-  const t = document.createElement("b"); t.textContent = res.final;
-  const l = document.createElement("span"); l.textContent = "de dano";
-  const tm = document.createElement("time"); tm.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  hd.append(n, t, l, tm);
-  const det = document.createElement("div"); det.className = "det";
-  det.textContent = res.terms.map((x, i) =>
-    (i ? (x.sign === "-" ? " − " : " + ") : (x.sign === "-" ? "−" : "")) + x.body + (x.d !== x.body ? " " + fd(x.d) : "") + (res.hasR && x.res ? "*" : "")
-  ).join("") + " = " + res.bruto;
-  e.append(hd, det);
-  if (res.hasR) {
-    const r = document.createElement("div"); r.className = "rs";
-    r.textContent = "* resistência: " + res.resSum + " → " + res.halved + " (metade, arredondada pra baixo)";
-    e.append(r);
-  }
-  const st = document.createElement("div"); st.className = "stt"; st.textContent = "Enviando…";
-  e.append(st);
-  const emp = log.querySelector(".empty"); if (emp) emp.remove();
-  log.prepend(e);
-  while (log.children.length > 10) log.lastChild.remove();
-  entries.set(id, { st, alvo: res.alvo });
-  return st;
-}
-
-function onAck(m) {
-  const drop = {};
-  for (const [k, v] of Object.entries(m || {})) {
-    if (!k.startsWith(KA) || !v || typeof v !== "object" || seenAck.has(k)) continue;
-    seenAck.add(k);
-    const en = entries.get(v.id);
-    if (en) {
-      pending.delete(v.id);
-      const abs = v.abs ? " · PV temp. −" + v.abs : "";
-      en.st.className = "stt ok";
-      en.st.textContent = v.antes === v.depois && !v.abs
-        ? "✔ " + en.alvo + ": PV continua em " + v.depois
-        : "✔ " + en.alvo + ": PV " + v.antes + " → " + v.depois + abs;
+  for (const list of groups.values()) {
+    if (list.length > 1) {
+      let max = Math.max(0, ...list.map(e => e.n || 0));
+      for (const e of list) if (!e.n) e.n = ++max;
     }
-    drop[k] = null;
+    for (const e of list) e.name = e.n ? `${e.base} ${e.n}` : e.base;
   }
-  if (Object.keys(drop).length) OBR.room.setMetadata(drop).catch(() => {});
 }
 
-async function run() {
-  $("err").textContent = "";
-  const raw = $("inp").value.trim();
-  if (!raw) return;
-  if (!eng) { try { eng = await import(ENG); } catch { $("err").textContent = "Não consegui carregar o motor de dados."; return; } }
-  if (!isReady) { $("err").textContent = "Ainda conectando ao Owlbear…"; return; }
-  const segs = [...raw.matchAll(/\[([^\]]+)\]/g)].map(m => m[1]);
-  let results;
-  try { results = (segs.length ? segs.slice(0, 10) : [raw]).map(one); }
-  catch (e) { $("err").textContent = e.message; return; }
-  for (const res of results) {
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const st = addEntry(res, id);
-    try {
-      await OBR.room.setMetadata({ [KD + id]: { id, nome: res.nome, alvo: res.alvo, total: res.final, ts: Date.now() } });
-      pending.add(id);
-      st.textContent = "⏳ Enviado. Aguardando a ficha de " + res.alvo + " estar aberta.";
-    } catch (e) {
-      st.className = "stt bad";
-      st.textContent = "Não consegui enviar: " + ((e && e.message) || "erro");
+function applyRolls() {
+  let changed = false;
+  if (!Array.isArray(state.used)) state.used = [];
+  for (const r of rollsPool()) {
+    const total = Number(r?.total);
+    if (!r || !(r.ts > state.since) || !Number.isFinite(total)) continue;
+    const n = norm(r.name);
+    const exact = state.entries.filter(e => !e.gone && norm(e.name) === n);
+    if (exact.length) {
+      for (const e of exact) if (r.ts > (e.rt || 0)) { e.init = total; e.rt = r.ts; changed = true; }
+      continue;
     }
+    // Nome-base de um grupo numerado (ex.: nota "Goblin" -> Goblin 1, 2, 3): cada rolagem preenche UM token do grupo
+    const grp = state.entries.filter(e => !e.gone && e.n && norm(e.base) === n);
+    if (!grp.length || state.used.includes(r.ts)) continue;
+    const t = grp.find(e => e.init === null) || grp.reduce((a, b) => ((b.rt || 0) < (a.rt || 0) ? b : a));
+    t.init = total; t.rt = r.ts;
+    state.used = [...state.used, r.ts].slice(-60);
+    changed = true;
   }
+  return changed;
+}
+function orphans() {
+  const out = [];
+  for (const r of rollsPool()) {
+    if (!r || !(r.ts > state.since)) continue;
+    const n = norm(r.name);
+    if (!state.entries.some(e => !e.gone && (norm(e.name) === n || (e.n && norm(e.base) === n)))) out.push(`${clip(r.name, 30)} (${r.total})`);
+  }
+  return out;
 }
 
-async function cancelPending() {
-  const m = await OBR.room.getMetadata(), nul = {}, del = {};
-  for (const [k, v] of Object.entries(m)) if (k.startsWith(KD) && v && typeof v === "object") { nul[k] = null; del[k] = undefined; }
-  if (Object.keys(nul).length) { await OBR.room.setMetadata(nul); try { await OBR.room.setMetadata(del); } catch {} }
-  for (const id of pending) { const en = entries.get(id); if (en) { en.st.className = "stt"; en.st.textContent = "Cancelado."; } }
-  pending.clear();
-  $("err").textContent = Object.keys(nul).length ? "" : "Não havia nada pendente.";
+// Cria, move ou remove a lâmpada em cima do token de quem é a vez
+let lampChain = Promise.resolve();
+function updateLamp(targetId, force = false) {
+  lampChain = lampChain.then(() => _updateLamp(targetId, force)).catch(() => {});
+  return lampChain;
 }
-
-// ===== Aba Outros: rolagem normal, só pro mestre =====
-let omode = null;
-const log2 = $("log2");
-function addOtherEntry({ title, total, formula, d, sub, at }) {
-  const e = document.createElement("div"); e.className = "ent o";
-  const hd = document.createElement("div"); hd.className = "hd";
-  const n = document.createElement("span"); n.className = "n"; n.textContent = title;
-  const t = document.createElement("b"); t.textContent = total;
-  const tm = document.createElement("time"); tm.textContent = new Date(at || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  hd.append(n, t, tm);
-  const det = document.createElement("div"); det.className = "det";
-  det.textContent = formula + " ⟵ " + fd(d);
-  e.append(hd, det);
-  if (sub) { const sb = document.createElement("div"); sb.className = "rs"; sb.textContent = sub; e.append(sb); }
-  const emp = log2.querySelector(".empty"); if (emp) emp.remove();
-  log2.prepend(e);
-  while (log2.children.length > 10) log2.lastChild.remove();
-}
-// Rolagens secretas mandadas pelas fichas ("Rolar GM"): quem rola é o background.html
-// (roda sempre, mesmo com o popover fechado) e guarda o resultado no navegador do mestre.
-// O popover só mostra. Se o background não pegar a rolagem em ~4s, o popover rola ela (reserva).
-const KG = P + "g-", INBOX = "ms-inbox", SEEN = "ms-seen", SHOWN = "ms-shown";
-const shown = new Set(), busy = new Set();
-let unseen = 0;
-const rj = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-const wj = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-function renderInbox() {
-  const since = rj(SHOWN, 0);
-  let last = since;
-  for (const e of rj(INBOX, [])) {
-    if (shown.has(e.id) || !(e.at > since)) continue;
-    shown.add(e.id);
-    addOtherEntry(e);
-    if (e.at > last) last = e.at;
-    if ($("p-o").hidden) { unseen++; $("tab-o").textContent = "Outros (" + unseen + ")"; }
-  }
-  if (last > since) wj(SHOWN, last);
-}
-async function takeGm(k, v) {
-  if (busy.has(v.id)) return;
-  busy.add(v.id);
-  try {
-    const seen = rj(SEEN, []);
-    if (!seen.includes(v.id)) {
-      if (!eng) { try { eng = await import(ENG); } catch { return; } }
-      let rolls = null;
-      try { rolls = eng.rollInput(String(v.formula || "").slice(0, 60), v.mode === "adv" || v.mode === "dis" ? v.mode : null); } catch {}
-      seen.push(v.id); wj(SEEN, seen.slice(-100));
-      if (rolls) {
-        const quem = String(v.quem || "Jogador").slice(0, 60), rot = String(v.rotulo || "Rolagem").slice(0, 60);
-        const inbox = rj(INBOX, []);
-        let n = 0;
-        for (const r of rolls) for (const res of r.results)
-          inbox.push({ id: v.id + ":" + (n++), title: quem + " · " + rot, total: res.t, formula: r.formula, d: res.d, sub: v.pers ? "Personagem: " + String(v.pers).slice(0, 60) : "", at: Date.now() });
-        wj(INBOX, inbox.slice(-30));
-        try { OBR.notification.show(quem + " rolou " + rot + " em segredo"); } catch {}
-      }
-    }
-    OBR.room.setMetadata({ [k]: null }).catch(() => {});
-  } finally { busy.delete(v.id); }
-}
-async function gmSweep(m) {
-  for (const [k, v] of Object.entries(m || {})) {
-    if (!k.startsWith(KG) || !v || typeof v !== "object" || !v.id || Date.now() - (v.ts || 0) > 864e5) continue;
-    if (Date.now() - (v.ts || 0) < 4000) continue; // dá a vez pro background
-    await takeGm(k, v);
-  }
-  renderInbox();
-}
-async function rollOther(text) {
-  $("err2").textContent = "";
-  const raw = (text || $("inp2").value).trim();
-  if (!raw) return;
-  if (!eng) { try { eng = await import(ENG); } catch { $("err2").textContent = "Não consegui carregar o motor de dados."; return; } }
-  let rolls;
-  try { rolls = eng.rollInput(raw, omode); } catch (e) { $("err2").textContent = e.message; return; }
-  for (const r of rolls) for (const res of r.results) addOtherEntry({ title: r.label || r.formula, total: res.t, formula: r.formula, d: res.d });
-}
-function showTab(d) {
-  if (!d) { unseen = 0; $("tab-o").textContent = "Outros"; }
-  $("p-d").hidden = !d; $("p-o").hidden = d;
-  $("tab-d").classList.toggle("on", d); $("tab-o").classList.toggle("on", !d);
-}
-function setupOther() {
-  const q = $("quick");
-  for (const [l, f] of [["d4", "1d4"], ["d6", "1d6"], ["d8", "1d8"], ["d10", "1d10"], ["d12", "1d12"], ["d20", "1d20"], ["d%", "1d%"]]) {
-    const b = document.createElement("button"); b.textContent = l; b.onclick = () => rollOther(f); q.append(b);
-  }
-  for (const [l, m] of [["Vantagem", "adv"], ["Desvantagem", "dis"]]) {
-    const b = document.createElement("button"); b.className = "tg"; b.textContent = l;
-    b.onclick = () => { omode = omode === m ? null : m; for (const x of q.querySelectorAll(".tg")) x.classList.toggle("on", x === b && omode === m); };
-    q.append(b);
-  }
-  $("go2").onclick = () => rollOther();
-  $("inp2").addEventListener("keydown", e => { if (e.key === "Enter") rollOther(); });
-  $("tab-d").onclick = () => showTab(true);
-  $("tab-o").onclick = () => showTab(false);
-}
-
-// ===== Aba Outros: rolar secretamente por jogadores escolhidos =====
-// Lê a ficha salva do jogador (metadata dele no Owlbear), calcula o bônus aqui e rola aqui.
-// Nada é enviado ao jogador: sem pedido, sem aviso, sem metadata escrito.
-const SAVE_KEY = "com.gaduart.forger/sheet";
-const RAB = [["for", "Força"], ["des", "Destreza"], ["con", "Constituição"], ["int", "Inteligência"], ["sab", "Sabedoria"], ["car", "Carisma"]];
-const RSK = [["Acrobacia", "des"], ["Adestrar Animais", "sab"], ["Arcanismo", "int"], ["Atletismo", "for"], ["Atuação", "car"], ["Enganação", "car"], ["Furtividade", "des"], ["História", "int"], ["Intimidação", "car"], ["Intuição", "sab"], ["Investigação", "int"], ["Medicina", "sab"], ["Natureza", "int"], ["Percepção", "sab"], ["Persuasão", "car"], ["Prestidigitação", "des"], ["Religião", "int"], ["Sobrevivência", "sab"]];
-const rsel = new Set();
-let rplayers = [], rsig = "";
-const rmsg = (t, c) => { const m = $("rmsg"); m.textContent = t; m.className = c || ""; };
-// Mesmas contas da ficha. A ficha só guarda o que difere do padrão (atributo 10, nível 1, sem proficiência).
-function sheetBonus(d, t, k) {
-  const g = (x, def) => (d && x in d ? d[x] : def);
-  const mod = a => Math.floor(((parseInt(g("a_" + a, "10")) || 0) - 10) / 2);
-  const pb = 2 + Math.floor((Math.max(1, parseInt(g("nivel", "1")) || 0) - 1) / 4);
-  if (t === "ab") return mod(k);
-  if (t === "sv") return mod(k) + (g("sp_" + k, false) ? pb : 0);
-  const i = RSK.findIndex(x => x[0] === k);
-  return mod(RSK[i][1]) + (g("kp_" + i, false) ? pb : 0) * (g("ke_" + i, false) ? 2 : 1);
-}
-function fillItems() {
-  const t = $("rtype").value, it = $("ritem"); it.textContent = "";
-  const opts = t === "sk" ? RSK.map(x => [x[0], x[0]]) : RAB;
-  for (const [v, l] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = l; it.append(o); }
-}
-function renderPlayers() {
-  const box = $("rplayers"); box.textContent = "";
-  if (!rplayers.length) { const d = document.createElement("div"); d.className = "note"; d.textContent = "Nenhum jogador na sala."; box.append(d); return; }
-  for (const p of rplayers) {
-    const l = document.createElement("label"), c = document.createElement("input");
-    c.type = "checkbox"; c.checked = rsel.has(p.id);
-    c.onchange = () => { c.checked ? rsel.add(p.id) : rsel.delete(p.id); };
-    const n = document.createElement("span"); n.textContent = p.pers || "(sem ficha salva)";
-    const sm = document.createElement("small"); sm.textContent = p.nome ? "· " + p.nome : "";
-    if (!p.dados) l.className = "off";
-    l.append(c, n, sm); box.append(l);
-  }
-}
-function setPlayers(list) {
-  rplayers = (list || []).filter(p => p.role === "PLAYER").map(p => {
-    const sh = p.metadata && p.metadata[SAVE_KEY];
-    const dados = sh && sh.dados && typeof sh.dados === "object" ? sh.dados : null;
-    return { id: p.id, nome: String(p.name || "").slice(0, 60), pers: String((dados && dados.nome) || "").slice(0, 60), dados };
-  });
-  for (const id of [...rsel]) if (!rplayers.some(p => p.id === id)) rsel.delete(id);
-  const sig = JSON.stringify(rplayers.map(p => [p.id, p.nome, p.pers, !!p.dados]));
-  if (sig !== rsig) { rsig = sig; renderPlayers(); }
-}
-async function rollSecret() {
-  rmsg("");
-  const ids = rplayers.filter(p => rsel.has(p.id));
-  if (!ids.length) { rmsg("Escolha pelo menos um jogador.", "bad"); return; }
-  if (!eng) { try { eng = await import(ENG); } catch { rmsg("Não consegui carregar o motor de dados.", "bad"); return; } }
-  const t = $("rtype").value, k = $("ritem").value, md = $("rmode").value || null;
-  const label = (t === "sv" ? "Salv. " : "") + ($("ritem").selectedOptions[0] || {}).textContent;
-  const semFicha = [];
-  for (const p of ids) {
-    if (!p.dados) { semFicha.push(p.nome || "jogador"); continue; }
-    const b = sheetBonus(p.dados, t, k);
-    try {
-      const rolls = eng.rollInput("1d20" + (b ? (b > 0 ? "+" : "") + b : ""), md);
-      for (const r of rolls) for (const res of r.results)
-        addOtherEntry({ title: (p.pers || p.nome) + " · " + label, total: res.t, formula: r.formula, d: res.d, sub: p.nome ? "Jogador: " + p.nome : "" });
-    } catch (e) { rmsg((e && e.message) || "erro ao rolar", "bad"); return; }
-  }
-  if (semFicha.length) rmsg("Sem ficha salva (não rolei): " + semFicha.join(", ") + ". A ficha precisa ter sido aberta e salva no Owlbear.", "bad");
-}
-function setupReq() {
-  fillItems();
-  $("rtype").onchange = fillItems;
-  $("rall").onclick = () => { rplayers.forEach(p => rsel.add(p.id)); renderPlayers(); };
-  $("rnone").onclick = () => { rsel.clear(); renderPlayers(); };
-  $("rgo").onclick = rollSecret;
-  OBR.party.getPlayers().then(setPlayers).catch(() => {});
-  OBR.party.onChange(setPlayers);
-}
-
-async function init() {
-  const role = await OBR.player.getRole();
-  if (role !== "GM") {
-    document.body.innerHTML = '<h1>Master Shield</h1><p style="color:#8f98ab">Esta extensão é só para o mestre.</p>';
+async function _updateLamp(_pedido, force = false) {
+  if (!isGM || !buildShape || !(await OBR.scene.isReady())) return;
+  // usa sempre a vez atual, nunca um valor antigo que ficou na fila
+  const targetId = state.turnId;
+  const old = await OBR.scene.items.getItems(i => Boolean(i.metadata?.[LAMP_KEY]));
+  if (!state.active || !state.started || !targetId) {
+    if (old.length) await OBR.scene.items.deleteItems(old.map(i => i.id));
     return;
   }
-  setSt("● Conectado ao Owlbear");
-  $("st").style.color = "#7fc98f";
-  // Limpeza: remove chaves já usadas e danos esquecidos há mais de 24h.
-  const m = await OBR.room.getMetadata(), kill = {};
-  for (const [k, v] of Object.entries(m))
-    if (k.startsWith(P) && (v === null || (v && typeof v === "object" && Date.now() - (v.ts || 0) > 864e5))) kill[k] = undefined;
-  if (Object.keys(kill).length) OBR.room.setMetadata(kill).catch(() => {});
-  onAck(m);
-  OBR.room.onMetadataChange(onAck);
-  setupOther();
-  setupReq();
-  gmSweep(m);
-  addEventListener("storage", e => { if (e.key === INBOX) renderInbox(); });
-  setInterval(() => { OBR.room.getMetadata().then(gmSweep).catch(() => renderInbox()); }, 3000);
-  $("go").onclick = run;
-  $("inp").addEventListener("keydown", e => { if (e.key === "Enter") run(); });
-  $("cancel").onclick = () => cancelPending().catch(e => { $("err").textContent = (e && e.message) || "erro"; });
+  const [token] = await OBR.scene.items.getItems([targetId]);
+  if (!token) {
+    if (old.length) await OBR.scene.items.deleteItems(old.map(i => i.id));
+    return;
+  }
+  const vis = token.visible !== false;
+  if (!force && old.length === 5 && old.every(i => i.attachedTo === targetId && i.visible === vis)) return;
+  if (old.length) await OBR.scene.items.deleteItems(old.map(i => i.id));
+
+  let b;
+  try { b = await OBR.scene.items.getItemBounds([targetId]); }
+  catch (e) { b = { min: token.position, max: token.position, width: 0, height: 0, center: token.position }; }
+
+  const dpi = (await OBR.scene.grid.getDpi().catch(() => 150)) || 150;
+  const tw = Math.max(b.width || dpi, dpi * 0.75);
+  const th = Math.max(b.height || dpi, dpi * 0.75);
+  const cx = b.center.x, cy = b.center.y;
+  const topY = b.min?.y ?? (cy - th / 2);
+  const u = Math.max(dpi * 0.38, Math.min(tw, th) * 0.36);
+  const lampX = cx;
+  const lampY = topY - u * 0.75;
+
+  // 1) Halo no chão/ao redor do token da vez
+  const aura = buildShape()
+    .shapeType("CIRCLE")
+    .position({ x: cx, y: cy })
+    .width(tw * 1.15)
+    .height(th * 1.15)
+    .fillColor("#ffd43b")
+    .fillOpacity(0.12)
+    .strokeColor("#f59f00")
+    .strokeOpacity(0.9)
+    .strokeWidth(Math.max(3, Math.round(dpi * 0.025)))
+    .layer("ATTACHMENT");
+
+  // 2) Brilho externo da lâmpada
+  const glow = buildShape()
+    .shapeType("CIRCLE")
+    .position({ x: lampX, y: lampY })
+    .width(u * 1.35)
+    .height(u * 1.35)
+    .fillColor("#ffe066")
+    .fillOpacity(0.36)
+    .strokeColor("#ffd43b")
+    .strokeOpacity(0.65)
+    .strokeWidth(2)
+    .layer("POPOVER");
+
+  // 3) Bulbo da lâmpada
+  const bulb = buildShape()
+    .shapeType("CIRCLE")
+    .position({ x: lampX, y: lampY })
+    .width(u * 0.68)
+    .height(u * 0.68)
+    .fillColor("#fff3bf")
+    .fillOpacity(1)
+    .strokeColor("#f59f00")
+    .strokeOpacity(1)
+    .strokeWidth(Math.max(2, Math.round(u * 0.06)))
+    .layer("POPOVER");
+
+  // 4) Soquete/base metálica da lâmpada
+  const baseW = u * 0.32, baseH = u * 0.22;
+  const base = buildShape()
+    .shapeType("RECTANGLE")
+    .position({ x: lampX - baseW / 2, y: lampY + u * 0.28 })
+    .width(baseW)
+    .height(baseH)
+    .fillColor("#ced4da")
+    .fillOpacity(1)
+    .strokeColor("#495057")
+    .strokeOpacity(1)
+    .strokeWidth(2)
+    .layer("POPOVER");
+
+  const builders = [aura, glow, bulb, base];
+
+  // 5) Raios de luz e filamento da lâmpada
+  if (buildPath) {
+    const rays = buildPath()
+      .position({ x: lampX, y: lampY })
+      .fillColor("#000000")
+      .fillOpacity(0)
+      .strokeColor("#fcc419")
+      .strokeOpacity(1)
+      .strokeWidth(Math.max(2, Math.round(u * 0.055)))
+      .commands([
+        [0, 0, -u * 0.44], [1, 0, -u * 0.64],
+        [0, -u * 0.32, -u * 0.32], [1, -u * 0.48, -u * 0.48],
+        [0, u * 0.32, -u * 0.32], [1, u * 0.48, -u * 0.48],
+        [0, -u * 0.44, 0], [1, -u * 0.62, 0],
+        [0, u * 0.44, 0], [1, u * 0.62, 0],
+        [0, -u * 0.1, u * 0.22], [1, -u * 0.06, -u * 0.04], [1, 0, u * 0.04], [1, u * 0.06, -u * 0.04], [1, u * 0.1, u * 0.22]
+      ])
+      .layer("POPOVER");
+    builders.push(rays);
+  }
+
+  const items = builders.map((bld, n) => {
+    bld.id(`${LAMP_KEY}/${targetId}/${n}`) // ID fixo: nunca duplica a lâmpada
+       .attachedTo(targetId)
+       .locked(true)
+       .disableHit(true)
+       .visible(vis)
+       .name("Lâmpada da Vez")
+       .metadata({ [LAMP_KEY]: targetId });
+    if (typeof bld.disableAttachmentBehavior === "function") {
+      bld.disableAttachmentBehavior(["ROTATION"]);
+    }
+    return bld.build();
+  });
+
+  await OBR.scene.items.addItems(items);
 }
 
-OBR.onReady(() => {
-  isReady = true; clearTimeout(dog);
-  try { sessionStorage.removeItem("ms-tries"); } catch {}
-  init().catch(e => setSt("Erro: " + ((e && e.message) || e)));
+async function focus(id) {
+  if (!id || !(await OBR.scene.isReady())) return;
+  try {
+    let c, b;
+    try {
+      b = await OBR.scene.items.getItemBounds([id]);
+      c = b?.center;
+    } catch (e) {}
+    if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) {
+      const [it] = await OBR.scene.items.getItems([id]);
+      if (!it) throw new Error("token não está mais no mapa");
+      c = it.position;
+      b = { min: c, max: c, width: 0, height: 0, center: c };
+    }
+    // Seleciona primeiro para não interromper a animação da câmera
+    if (isGM) {
+      try { await OBR.player.select([id]); } catch (e) {}
+    }
+    try {
+      const [width, height, curScale, dpi] = await Promise.all([
+        OBR.viewport.getWidth(),
+        OBR.viewport.getHeight(),
+        OBR.viewport.getScale(),
+        OBR.scene.grid.getDpi().catch(() => 150)
+      ]);
+      const gridDpi = dpi || 150;
+      const minScale = Math.min(width, height) / (gridDpi * 14);
+      const maxScale = Math.min(width, height) / (gridDpi * 4);
+      const scale = Math.max(minScale, Math.min(maxScale, curScale || 1));
+      await OBR.viewport.animateTo({
+        position: { x: -c.x * scale + width / 2, y: -c.y * scale + height / 2 },
+        scale
+      });
+    } catch (e) {
+      const dpi = (await OBR.scene.grid.getDpi().catch(() => 150)) || 150;
+      const r = Math.max(dpi * 3, b?.width || 0, b?.height || 0);
+      await OBR.viewport.animateToBounds({ min: { x: c.x - r, y: c.y - r }, max: { x: c.x + r, y: c.y + r }, width: 2 * r, height: 2 * r, center: c });
+    }
+    if (isGM) flash("Foco: " + (state.entries.find(e => e.id === id)?.name ?? "token"));
+  } catch (e) {
+    if (isGM) flash("Não consegui focar a câmera: " + (e?.message || e));
+  }
+}
+
+// Dispara o movimento de câmera quando o turno muda (para Mestre e Jogadores)
+function checkTurnFocus(s) {
+  const key = turnKey(s);
+  if (!key) { lastTurnKey = null; return; }
+  if (key === lastTurnKey) return;
+  lastTurnKey = key;
+  try {
+    if (sessionStorage.getItem("wp-last-turn") === key) return;
+    sessionStorage.setItem("wp-last-turn", key);
+  } catch (e) {}
+  focus(s.turnId);
+}
+
+async function start() {
+  let items;
+  try { items = await OBR.scene.items.getItems(i => (i.layer === "CHARACTER" || i.layer === "MOUNT") && i.type === "IMAGE" && !i.metadata?.[LAMP_KEY] && (incHidden || i.visible)); }
+  catch (e) { flash("Abra uma cena primeiro."); return; }
+  if (!items.length) { flash("Nenhum token nas camadas Personagem/Montaria."); return; }
+  const entries = items.slice(0, MAX).map(i => { const b = tokenName(i); return { id: i.id, base: b, name: b, init: null, rt: 0 }; });
+  state = { ...defaults(), rev: state.rev, active: true, since: state.since, entries };
+  renumber();
+  applyRolls();
+  await updateLamp(null);
+  await save(); render();
+  if (items.length > MAX) flash(`Só os primeiros ${MAX} tokens entraram.`);
+}
+async function end() {
+  state = { ...defaults(), rev: state.rev, since: Date.now() };
+  lastTurnKey = null;
+  await updateLamp(null);
+  await save(); render();
+}
+async function step(dir) {
+  const order = rotation();
+  if (!order.length) { flash("Ninguém tem iniciativa ainda."); return; }
+  let idx = order.findIndex(e => e.id === state.turnId);
+  if (!state.started) { state.started = true; idx = 0; }
+  else if (idx === -1) idx = 0;
+  else {
+    idx += dir;
+    if (idx >= order.length) { idx = 0; state.round++; }
+    else if (idx < 0) { if (state.round > 1) { state.round--; idx = order.length - 1; } else idx = 0; }
+  }
+  state.turnId = order[idx].id;
+  const key = turnKey(state);
+  lastTurnKey = key;
+  try { if (key) sessionStorage.setItem("wp-last-turn", key); } catch (e) {}
+  await save();
+  render();
+  await updateLamp(state.turnId);
+  await focus(state.turnId);
+}
+async function addSelected() {
+  const sel = (await OBR.player.getSelection()) || [];
+  if (!sel.length) { flash("Selecione tokens no mapa primeiro."); return; }
+  const items = (await OBR.scene.items.getItems(sel)).filter(i => i.type === "IMAGE" && !i.metadata?.[LAMP_KEY] && !state.entries.some(e => e.id === i.id));
+  if (!items.length) { flash("Esses tokens já estão na lista."); return; }
+  for (const i of items) if (state.entries.length < MAX) { const b = tokenName(i); state.entries.push({ id: i.id, base: b, name: b, init: null, rt: 0 }); }
+  renumber();
+  applyRolls(); await save(); render();
+}
+//MOD-START
+// Modificadores de iniciativa publicados pela ficha e pelas notas (a ficha tem prioridade).
+function modPool() {
+  const fic = [], nts = [];
+  const add = m => {
+    if (!m) return;
+    const f = m[MKF]; if (f && f.name && f.f) fic.push({ name: String(f.name), f: String(f.f) });
+    const n = m[MKN]; if (n && Array.isArray(n.items)) for (const it of n.items) if (it && it.name && it.f) nts.push({ name: String(it.name), f: String(it.f) });
+  };
+  for (const p of players) add(p.metadata);
+  add(selfMeta);
+  return [...fic, ...nts];
+}
+// Mesmo nome, ou um nome que começa com o outro e continua com espaço/vírgula/hífen ("Josino" e "Josino, o Bobo").
+function sameName(a, b) {
+  a = norm(a); b = norm(b); if (!a || !b) return false;
+  if (a === b) return true;
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  return l.startsWith(s) && !/[a-z0-9]/.test(l[s.length] || "");
+}
+function findMod(name, pool) {
+  const t = norm(name);
+  const ex = pool.find(m => norm(m.name) === t);
+  if (ex) return ex;
+  const c = pool.filter(m => sameName(name, m.name));
+  // prefere a ficha cujo nome é o começo do nome do token ("Goblin" para "Goblin 2"), a mais específica primeiro
+  const pre = c.filter(m => t.startsWith(norm(m.name))).sort((a, b) => b.name.length - a.name.length);
+  return pre[0] || c[0];
+}
+//MOD-END
+async function rollEmpty() {
+  if (!eng) { flash("Motor de dados não carregou."); return; }
+  const pool = modPool(), now = Date.now(); let n = 0; const sem = [];
+  for (const e of state.entries) if (e.init === null && !e.gone) {
+    const m = findMod(e.base ?? e.name, pool); let t;
+    if (m) { try { t = eng.rollInput(String(m.f).slice(0, 60))[0].results[0].t; } catch {} }
+    if (t === undefined) { sem.push(e.name); continue; }   // sem ficha/nota com esse nome: não rola, fica em branco
+    e.init = t; e.rt = now; n++;
+  }
+  if (!n && !sem.length) { flash("Todos já têm iniciativa."); return; }
+  if (n) { await save(); render(); }
+  const lista = sem.slice(0, 3).map(x => clip(x, 14)).join(", ") + (sem.length > 3 ? "…" : "");
+  if (!n) flash(`Nenhuma ficha/nota com o nome desses tokens (${lista}). Ficaram em branco.`);
+  else flash(`🎲 ${n} rolada(s) com o modificador da ficha/notas` + (sem.length ? `; ${sem.length} ${sem.length === 1 ? "ficou" : "ficaram"} em branco, sem ficha com esse nome: ${lista}.` : "."));
+}
+async function removeEntry(id) {
+  if (state.turnId === id) {
+    const order = rotation(), i = order.findIndex(e => e.id === id);
+    state.turnId = i > 0 ? order[i - 1].id : null;
+  }
+  state.entries = state.entries.filter(e => e.id !== id);
+  await updateLamp(state.turnId);
+  await save(); render();
+}
+async function setInit(id, raw) {
+  const e = state.entries.find(x => x.id === id); if (!e) return;
+  const v = String(raw).trim().replace(",", "."), n = Number(v);
+  e.init = v === "" || !Number.isFinite(n) ? null : Math.round(n * 100) / 100;
+  e.rt = Date.now();
+  await save(); render();
+}
+
+function render() {
+  const a = document.activeElement;
+  if (a && a.tagName === "INPUT" && a.closest("#list") && a.value !== a.defaultValue) { pending = true; return; }
+  pending = false;
+  $("bar").hidden = !isGM;
+  $("bar").innerHTML = !isGM ? "" : !state.active
+    ? `<button class="on" data-a="start">Iniciar</button><label class="chk"><input type="checkbox" id="hid" ${incHidden ? "checked" : ""}> incluir tokens ocultos</label>`
+    : `<button class="on" data-a="next">${state.started ? "Próximo ▶" : "Começar ▶"}</button><button data-a="prev" title="Voltar um turno">◀</button><button data-a="roll" title="Rola a iniciativa de quem está sem valor, com o modificador da ficha ou das notas. Quem não tiver ficha com o mesmo nome fica em branco">🎲 Vazios</button><button data-a="add">+ Selecionados</button><button data-a="end">Encerrar</button>`;
+  $("rnd").textContent = state.active ? (state.started ? `Rodada ${state.round}` : "Preparação") : "";
+  $("list").hidden = compact; $("now").hidden = !compact;
+  if (compact) {
+    const cur = state.entries.find(e => e.id === state.turnId);
+    $("now").textContent = !state.active ? "Sem combate" : cur ? `💡 ${cur.name}${cur.init !== null ? " (" + cur.init + ")" : ""}` : "Preparação";
+  }
+  const list = $("list");
+  if (!state.active) {
+    list.innerHTML = `<p class="empty">${isGM ? "Clique em <b>Iniciar</b> para adicionar todos os tokens do mapa. A iniciativa que os jogadores rolarem na ficha entra sozinha." : "Aguardando o mestre iniciar a iniciativa."}</p>`;
+  } else {
+    list.innerHTML = sortedEntries().map(e => {
+      const cur = e.id === state.turnId;
+      const num = isGM
+        ? `<input class="ini" type="text" inputmode="decimal" data-id="${esc(e.id)}" value="${e.init ?? ""}" placeholder="—" aria-label="Iniciativa de ${esc(e.name)}">`
+        : `<b class="ini">${e.init ?? "—"}</b>`;
+      return `<div class="row${cur ? " cur" : ""}${e.gone ? " gone" : ""}${e.init === null ? " none" : ""}" data-id="${esc(e.id)}"><span class="arrow">${cur ? "💡" : ""}</span>${num}<span class="nm">${esc(e.name)}</span>${isGM ? `<button class="x" data-rm="${esc(e.id)}" aria-label="Remover ${esc(e.name)}">✕</button>` : ""}</div>`;
+    }).join("");
+    list.querySelector(".cur")?.scrollIntoView({ block: "nearest" });
+  }
+  const o = isGM && state.active ? orphans() : [];
+  const got = isGM && state.active ? rollsPool().filter(r => r.ts > state.since).length : 0;
+  $("warn").textContent = [msg, o.length ? "Sem token com esse nome: " + o.join(", ") : "", isGM && state.active ? `Iniciativas recebidas das fichas: ${got}` : ""].filter(Boolean).join(" · ");
+}
+
+$("bar").addEventListener("click", e => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const act = b.dataset.a;
+  if (act === "start") start();
+  else if (act === "next") step(1);
+  else if (act === "prev") step(-1);
+  else if (act === "roll") rollEmpty();
+  else if (act === "add") addSelected();
+  else if (act === "end") {
+    if (b.dataset.armed) end();
+    else { b.dataset.armed = "1"; b.textContent = "Confirmar?"; setTimeout(() => { if (b.isConnected) { b.textContent = "Encerrar"; delete b.dataset.armed; } }, 3000); }
+  }
 });
+$("bar").addEventListener("change", e => { if (e.target.id === "hid") incHidden = e.target.checked; });
+$("compact").addEventListener("click", async () => {
+  compact = !compact;
+  $("compact").textContent = compact ? "+" : "−";
+  try { await OBR.action.setHeight(compact ? 230 : 560); } catch (e) { flash("Não consegui redimensionar: " + (e?.message || e)); }
+  render();
+});
+$("reload").addEventListener("click", () => location.reload());
+$("list").addEventListener("change", e => { if (e.target.matches("input.ini")) setInit(e.target.dataset.id, e.target.value); });
+$("list").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input.ini")) e.target.blur(); });
+$("list").addEventListener("focusout", () => setTimeout(() => { if (pending) render(); }, 0));
+$("list").addEventListener("click", e => {
+  const x = e.target.closest("button[data-rm]");
+  if (x) { if (isGM) removeEntry(x.dataset.rm); return; }
+  if (e.target.closest("input")) return;
+  const row = e.target.closest(".row"); if (row) focus(row.dataset.id);
+});
+
+// Mantém nomes dos tokens atualizados, marca os que saíram do mapa e sincroniza a lâmpada
+function syncItems(items) {
+  if (!isGM || !state.active) return;
+  const byId = new Map(items.map(i => [i.id, i]));
+  let ch = false, rn = false;
+  for (const e of state.entries) {
+    const it = byId.get(e.id);
+    if (!it) { if (!e.gone) { e.gone = true; ch = true; } continue; }
+    if (e.gone) { delete e.gone; ch = true; }
+    const nm = tokenName(it);
+    if (nm !== (e.base ?? e.name)) { e.base = nm; delete e.n; rn = true; ch = true; }
+  }
+  if (rn) renumber();
+  if (state.started && state.turnId) updateLamp(state.turnId);
+  if (ch) { applyRolls(); save(); render(); }
+}
+async function watchItems() {
+  const go = () => {
+    unsub?.();
+    unsub = OBR.scene.items.onChange(syncItems);
+    if (isGM) updateLamp(state.turnId);
+  };
+  if (await OBR.scene.isReady()) go(); else OBR.scene.onReadyChange(r => { if (r) go(); });
+}
+
+let poolSig = "", lastRemote = "";
+async function poll() {
+  try {
+    if (isGM) {
+      if (adopt((await OBR.room.getMetadata())[SKEY])) { render(); updateLamp(state.turnId); }
+      players = await OBR.party.getPlayers();
+      selfMeta = await OBR.player.getMetadata();
+      const sig = JSON.stringify(rollsPool());
+      let changed = false;
+      if (state.active && applyRolls()) { changed = true; await save(); }
+      if (changed || sig !== poolSig) { poolSig = sig; render(); }
+    } else {
+      const s = (await OBR.room.getMetadata())[SKEY], j = JSON.stringify(s ?? null);
+      if (s && j !== lastRemote) {
+        lastRemote = j;
+        state = { ...defaults(), ...s };
+        render();
+        checkTurnFocus(state);
+      }
+    }
+  } catch (e) {}
+}
+
+addEventListener("unhandledrejection", e => flash("Erro: " + (e.reason?.message || e.reason)));
+
+OBR.onReady(async () => {
+  isGM = (await OBR.player.getRole()) === "GM";
+  try { selfMeta = await OBR.player.getMetadata(); } catch (e) {}
+  try { players = await OBR.party.getPlayers(); } catch (e) {}
+  try {
+    const meta = await OBR.room.getMetadata();
+    if (meta[SKEY]) {
+      lastRemote = JSON.stringify(meta[SKEY]);
+      state = { ...defaults(), ...meta[SKEY] };
+      lastTurnKey = turnKey(state);
+      if (lastTurnKey) { try { sessionStorage.setItem("wp-last-turn", lastTurnKey); } catch (e) {} }
+    }
+  } catch (e) {}
+  try {
+    OBR.player.onChange(async p => {
+      isGM = p.role === "GM"; selfMeta = p.metadata || {};
+      if (isGM && state.active && applyRolls()) await save();
+      render();
+    });
+  } catch (e) {}
+  try {
+    OBR.room.onMetadataChange(m => {
+      if (m[SKEY]) {
+        const j = JSON.stringify(m[SKEY]);
+        if (isGM) {
+          if (adopt(m[SKEY])) { render(); updateLamp(state.turnId); }
+        } else if (j !== lastRemote) {
+          lastRemote = j;
+          state = { ...defaults(), ...m[SKEY] };
+          render();
+        }
+        checkTurnFocus(state);
+      }
+    });
+  } catch (e) {}
+  try { OBR.party.onChange(async p => { players = p; if (isGM && state.active && applyRolls()) await save(); render(); }); } catch (e) {}
+  setInterval(poll, 2000);
+  try { if (isGM && state.active && applyRolls()) await save(); } catch (e) {}
+  if (isGM) updateLamp(state.turnId);
+  render();
+  watchItems().catch(() => {});
+});
+render();
 </script></body></html>
